@@ -34,7 +34,7 @@ export class AnalysisService {
     projectType: ProjectType
   ): Promise<AnalysisDoc> {
     const requirements = await RequirementAnalyzer.analyzeWithAI(originalRequest, projectType);
-    const brief = BriefCompiler.compile(requirements, projectType);
+    const brief = BriefCompiler.compile(requirements, projectType, undefined, originalRequest);
     const checklist = ChecklistService.generate(requirements);
     const questions = QuestionGenerator.generate(requirements);
 
@@ -66,7 +66,7 @@ export class AnalysisService {
     const requirements = await RequirementAnalyzer.analyzeWithAI(doc.originalRequest, nextType);
     doc.projectType = nextType;
     doc.requirements = requirements;
-    doc.brief = BriefCompiler.compile(requirements, nextType, doc.brief);
+    doc.brief = BriefCompiler.compile(requirements, nextType, doc.brief, doc.originalRequest);
     doc.checklist = ChecklistService.generate(requirements);
     doc.questions = QuestionGenerator.generate(requirements, undefined, doc.questions);
     await doc.save();
@@ -181,7 +181,7 @@ export class AnalysisService {
         });
       }
 
-      doc.brief = BriefCompiler.compile(doc.requirements, doc.projectType, doc.brief);
+      doc.brief = BriefCompiler.compile(doc.requirements, doc.projectType, doc.brief, doc.originalRequest);
       doc.questions = QuestionGenerator.generate(doc.requirements, undefined, doc.questions);
     }
 

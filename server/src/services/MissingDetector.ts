@@ -115,7 +115,15 @@ const WEBSITE_TEMPLATES: MissingTemplate[] = [
 ];
 
 const ECOMMERCE_TEMPLATES: MissingTemplate[] = [
-  ...WEBSITE_TEMPLATES,
+  ...WEBSITE_TEMPLATES.map((tpl) =>
+    tpl.key === 'page_count'
+      ? {
+          ...tpl,
+          suggestedQuestion:
+            'Which informational and policy pages (e.g., About Us, Contact, FAQ, Shipping & Returns, Privacy Policy) are required for the e-commerce website?',
+        }
+      : tpl
+  ),
   {
     key: 'payment_requirements',
     title: 'Payment requirements',
@@ -306,6 +314,9 @@ export class MissingDetector {
     if (/\b(payment|gateway|checkout|payment_gateway|payment_requirements)\b/.test(t)) {
       return 'paymentMethod';
     }
+    if (/\b(notification|order\s+updates?|delivery\s+channel|sms|whatsapp)\b/.test(t)) {
+      return 'notificationChannel';
+    }
     if (/\b(content|copy|text)\b/.test(t) && /\b(photo|image|media)\b/.test(t)) {
       return 'content_and_media';
     }
@@ -443,6 +454,27 @@ export class MissingDetector {
           templateKey: canonicalTplKey,
         },
         rank: tpl.priorityRank,
+      });
+    }
+
+    // If order updates are requested without specifying Email/SMS/WhatsApp/In-app, track notificationChannel
+    const mentionsOrderUpdates = /\border\s+updates?\b|\bupdates?\s+about\s+(?:their\s+)?orders?\b/i.test(
+      lowerRequest
+    );
+    const mentionsChannel = /\b(email|sms|whatsapp|in-app|push\s+notification)\b/i.test(lowerRequest);
+    if (mentionsOrderUpdates && !mentionsChannel && !coveredSlots.has('notificationChannel') && !seenSlots.has('notificationChannel')) {
+      seenSlots.add('notificationChannel');
+      results.push({
+        item: {
+          id: makeId(),
+          title: 'Order notification delivery channel',
+          quote: NOT_MENTIONED,
+          whyItMatters: 'Clarifies whether order updates should be sent via Email, SMS, WhatsApp, or In-app.',
+          suggestedQuestion: 'Through which channels (Email, SMS, WhatsApp, or In-app) should customers receive order updates?',
+          status: 'MISSING',
+          templateKey: 'notificationChannel',
+        },
+        rank: 4,
       });
     }
 

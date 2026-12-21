@@ -55,6 +55,9 @@ export function inferDecisionKey(
   if (/\b(advance payment|payment|gateway|checkout|deposit|stripe|paypal)\b/.test(combined)) {
     return 'paymentMethod';
   }
+  if (/\b(notification|order updates?|delivery channel|email, sms|whatsapp)\b/.test(combined)) {
+    return 'notificationChannel';
+  }
   if (/\b(deadline|launch date|delivery date|calendar date|asap|end of this month|few weeks)\b/.test(combined)) {
     return 'deadline';
   }
@@ -103,6 +106,7 @@ function classifyPriorityByDecision(
   if (
     decisionKey === 'contentResponsibility' ||
     decisionKey === 'imagesMedia' ||
+    decisionKey === 'notificationChannel' ||
     decisionKey === 'domainHosting' ||
     decisionKey === 'revisionPolicy' ||
     decisionKey === 'approvalProcess' ||
