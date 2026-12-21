@@ -74,6 +74,7 @@ const MissingSchema = new Schema(
 const ContradictionSchema = new Schema(
   {
     id: { type: String, required: true },
+    conflictKey: { type: String },
     title: { type: String, required: true },
     description: { type: String, required: true },
     statementA: { type: String, required: true },
@@ -137,10 +138,13 @@ const QuestionSchema = new Schema(
     id: { type: String, required: true },
     text: { type: String, required: true },
     priority: { type: String, enum: ['CRITICAL', 'IMPORTANT', 'OPTIONAL'], required: true },
+    decisionKey: { type: String },
     relatedRequirementId: { type: String },
     reason: { type: String, required: true },
     answered: { type: Boolean, default: false },
     answer: { type: String },
+    userCreated: { type: Boolean, default: false },
+    userEdited: { type: Boolean, default: false },
   },
   { _id: false }
 );

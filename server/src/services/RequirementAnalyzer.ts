@@ -241,6 +241,30 @@ function capitalizeFirst(s: string): string {
  */
 export class RequirementAnalyzer {
   /**
+   * Maps a conflict record to a canonical key (e.g. 'pageCount', 'timeline', 'budget')
+   * so duplicate detections of the same underlying decision are merged while
+   * unrelated conflicts remain separate.
+   */
+  static inferConflictKey(
+    title: string,
+    description = '',
+    quoteA = '',
+    quoteB = ''
+  ): string {
+    const combined = `${title} ${description} ${quoteA} ${quoteB}`.toLowerCase();
+    if (/\bpages?\b|\bpage\s*count\b/.test(combined)) {
+      return 'pageCount';
+    }
+    if (/\b(asap|urgent|rush|deadline|timeline|delivery\s+date|launch\s+date)\b/.test(combined)) {
+      return 'timeline';
+    }
+    if (/\b(budget|cost|price\s*range)\b/.test(combined)) {
+      return 'budget';
+    }
+    return title.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+  }
+
+  /**
    * Detects deterministic contradictions (e.g. conflicting page counts or deadlines)
    * without silently picking one over the other.
    */
@@ -274,6 +298,7 @@ export class RequirementAnalyzer {
         const vB = QuoteVerifier.verify(originalRequest, conflicting.quote, preNorm);
         contradictions.push({
           id: makeId('conf_'),
+          conflictKey: 'pageCount',
           title: 'Conflicting page count',
           description: `Request specifies both "${first.quote}" (${first.count}) and "${conflicting.quote}" (${conflicting.count}).`,
           statementA: `${first.count} pages`,
@@ -301,6 +326,7 @@ export class RequirementAnalyzer {
       const vB = QuoteVerifier.verify(originalRequest, noRushMatch[0], preNorm);
       contradictions.push({
         id: makeId('conf_'),
+        conflictKey: 'timeline',
         title: 'Conflicting timeline urgency',
         description: `Request mentions both "${rushMatch[0]}" and "${noRushMatch[0]}".`,
         statementA: rushMatch[0],
@@ -397,16 +423,18 @@ export class RequirementAnalyzer {
     );
 
     const contradictions: ContradictionItem[] = [];
-    const seenConflicts = new Set<string>();
+    const seenConflictKeys = new Set<string>();
+
     for (const c of aiResult.contradictions) {
-      const key = c.title.trim().toLowerCase();
-      if (seenConflicts.has(key)) continue;
-      seenConflicts.add(key);
+      const conflictKey = this.inferConflictKey(c.title, c.description, c.quoteA, c.quoteB);
+      if (seenConflictKeys.has(conflictKey)) continue;
+      seenConflictKeys.add(conflictKey);
 
       const vA = QuoteVerifier.verify(originalRequest, c.quoteA, preNorm);
       const vB = QuoteVerifier.verify(originalRequest, c.quoteB, preNorm);
       contradictions.push({
         id: makeId('conf_'),
+        conflictKey,
         title: c.title,
         description: c.description,
         statementA: c.statementA,
@@ -426,14 +454,30 @@ export class RequirementAnalyzer {
     }
 
     for (const detConflict of this.detectContradictions(originalRequest, preNorm)) {
-      const key = detConflict.title.trim().toLowerCase();
-      if (!seenConflicts.has(key)) {
-        seenConflicts.add(key);
-        contradictions.push(detConflict);
+      const conflictKey =
+        detConflict.conflictKey ??
+        this.inferConflictKey(
+          detConflict.title,
+          detConflict.description,
+          detConflict.quoteA,
+          detConflict.quoteB
+        );
+      if (!seenConflictKeys.has(conflictKey)) {
+        seenConflictKeys.add(conflictKey);
+        contradictions.push({ ...detConflict, conflictKey });
       }
     }
 
-    return { confirmed, unclear, missing, contradictions };
+    // Do not mark either conflicting page count as Confirmed until the conflict is resolved
+    const filteredConfirmed = seenConflictKeys.has('pageCount')
+      ? confirmed.filter(
+          (c) =>
+            c.templateKey !== 'page_count' &&
+            !/\b\d+\s*-?\s*pages?\b/i.test(c.title)
+        )
+      : confirmed;
+
+    return { confirmed: filteredConfirmed, unclear, missing, contradictions };
   }
 
   static analyze(rawRequest: string, projectType: ProjectType): RequirementCollection {

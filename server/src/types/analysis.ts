@@ -72,6 +72,7 @@ export interface MissingRequirement {
 
 export interface ContradictionItem {
   id: string;
+  conflictKey?: string;
   title: string;
   description: string;
   statementA: string;
@@ -132,10 +133,13 @@ export interface ClientQuestion {
   id: string;
   text: string;
   priority: QuestionPriority;
+  decisionKey?: string;
   relatedRequirementId?: string;
   reason: string;
   answered: boolean;
   answer?: string;
+  userCreated?: boolean;
+  userEdited?: boolean;
 }
 
 export interface AnalysisDTO {
