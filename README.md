@@ -537,7 +537,8 @@ The following items are **planned** (not yet implemented):
 |---|---|---|
 | **Piyush Kadam (Lead)** | UI/UX & Business Logic | Neo-brutalist UI/UX design system, React workspace architecture, project brief editor, and core requirement analysis & compiler business logic |
 | **Tejas Ingle** | Backend / AI | Express & TypeScript REST API, MongoDB/Mongoose persistence layer, Zod validation, and analysis pipeline integration |
-| **Lisha Talele** | Research, Rules & Quality | Requirement classification research, ambiguity & missing-scope rule templates, evidence verification rules, and QA testing |
+| **Lisha Talele** | Research | Requirement classification research, ambiguity & missing-scope discovery, and domain evaluation |
+| **Yash Madane** | Rule & Quality | Evidence verification rules, ambiguity detection rules, and quality assurance testing |
 
 ---
 
