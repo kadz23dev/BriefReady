@@ -1,14 +1,14 @@
 import cors from 'cors';
 import express from 'express';
 import mongoose from 'mongoose';
+import { env } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import analysisRoutes from './routes/analysisRoutes.js';
 
 export function createApp() {
   const app = express();
 
-  const rawOrigins = process.env.CLIENT_ORIGIN || 'http://localhost:5173,http://localhost:5174';
-  const allowedOrigins = rawOrigins.split(',').map((o) => o.trim()).filter(Boolean);
+  const allowedOrigins = env.CLIENT_ORIGIN.split(',').map((o) => o.trim()).filter(Boolean);
   app.use(
     cors({
       origin: allowedOrigins.length === 1 ? allowedOrigins[0] : allowedOrigins,
