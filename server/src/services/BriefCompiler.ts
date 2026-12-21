@@ -56,9 +56,15 @@ export class BriefCompiler {
         deliverableSummaries.push(r.title);
         functionalTexts.push(`${r.title}: Requested (“${r.quote}”).`);
       } else if (r.category === 'technical') {
-        technicalTexts.push(`${r.title} (“${r.quote}”)`);
+        if (r.templateKey === 'payment_methods' || /\bpayment\b/i.test(r.title)) {
+          technicalTexts.push(
+            `Client preference: ${r.quote} (Final payment gateway: To be confirmed)`
+          );
+        } else {
+          technicalTexts.push(`${r.title} (“${r.quote}”)`);
+        }
       } else if (r.category === 'timeline') {
-        timelineTitles.push(r.title);
+        timelineTitles.push(r.quote || r.title);
       } else if (r.category === 'budget') {
         budgetTitles.push(r.title);
       } else if (r.category === 'responsibility' || r.category === 'content') {
@@ -135,12 +141,17 @@ export class BriefCompiler {
         ? `${technicalTexts.join('. ')}.`
         : 'Hosting, domain, integrations, and technical stack: To be confirmed.';
 
+    const formatLaunchWindow = (raw: string): string => {
+      const cleaned = raw.trim().replace(/^launch\s+/i, '');
+      return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+    };
+
     const deadlinePart =
       timelineTitles.length > 0
-        ? `Launch date: ${timelineTitles.join(', ')}.`
+        ? `Target launch window: ${timelineTitles.map(formatLaunchWindow).join(', ')}. Exact calendar launch date: To be confirmed.`
         : firstRelativeDeadlineQuote
-          ? `Launch date: Client wrote “${firstRelativeDeadlineQuote}”. Exact date: To be confirmed.`
-          : 'Launch date: To be confirmed.';
+          ? `Target launch window: ${formatLaunchWindow(firstRelativeDeadlineQuote)}. Exact calendar launch date: To be confirmed.`
+          : 'Launch date and project start date: To be confirmed.';
     const budgetPart =
       budgetTitles.length > 0
         ? `Budget: ${budgetTitles.join(', ')}.`

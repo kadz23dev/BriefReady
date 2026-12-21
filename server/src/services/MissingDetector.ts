@@ -289,24 +289,32 @@ export class MissingDetector {
    * "Hosting & domain responsibility") are merged into a single Missing item.
    */
   static inferCanonicalSlot(title: string, explicitKey?: string): string {
-    if (explicitKey) return explicitKey;
-    const t = title.toLowerCase();
+    const t = `${title} ${explicitKey ?? ''}`.toLowerCase();
 
-    if (/\b(hosting|domain)\b/.test(t)) return 'domain_hosting';
+    if (/\b(hosting|domain|hosting_domain|domain_hosting)\b/.test(t)) return 'domainHosting';
     if (/\b(budget|cost|price\s*range|financial)\b/.test(t)) return 'budget';
     if (/\b(deadline|delivery\s+date|launch\s+date|timeline)\b/.test(t)) return 'deadline';
     if (/\b(purpose|objective|business\s+goal)\b/.test(t)) return 'purpose';
-    if (/\b(approv|sign-?off)\b/.test(t)) return 'approver';
-    if (/\b(revision)\b/.test(t)) return 'revision_rounds';
-    if (/\b(acceptance|definition\s+of\s+done)\b/.test(t)) return 'definition_of_done';
-    if (/\b(payment|gateway|checkout)\b/.test(t)) return 'payment_requirements';
+    if (/\b(approv|sign-?off|approver)\b/.test(t)) return 'approvalProcess';
+    if (/\b(revision)\b/.test(t) && /\b(acceptance|definition\s+of\s+done)\b/.test(t)) {
+      return 'umbrella_revision_acceptance';
+    }
+    if (/\b(revision|revisions|revision_rounds)\b/.test(t)) return 'revisionPolicy';
+    if (/\b(acceptance|definition\s+of\s+done|definition_of_done)\b/.test(t)) {
+      return 'definitionOfDone';
+    }
+    if (/\b(payment|gateway|checkout|payment_gateway|payment_requirements)\b/.test(t)) {
+      return 'paymentMethod';
+    }
     if (/\b(content|copy|text)\b/.test(t) && /\b(photo|image|media)\b/.test(t)) {
       return 'content_and_media';
     }
-    if (/\b(content|copy|written)\b/.test(t)) return 'content_ownership';
-    if (/\b(photo|image|media|logo)\b/.test(t)) return 'images_media';
+    if (/\b(content|copy|written|content_ownership)\b/.test(t)) return 'contentResponsibility';
+    if (/\b(photo|image|media|logo|images_media)\b/.test(t)) return 'imagesMedia';
+    if (/\b(page_count|number of pages)\b/.test(t)) return 'pageCount';
 
-    return t.replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+    if (explicitKey) return explicitKey;
+    return title.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
   }
 
   /**
@@ -352,8 +360,12 @@ export class MissingDetector {
     let clearFeatureCount = 0;
 
     for (const c of confirmed) {
-      if (c.templateKey) coveredSlots.add(c.templateKey);
-      coveredSlots.add(this.inferCanonicalSlot(c.title, c.templateKey));
+      const slot = this.inferCanonicalSlot(c.title, c.templateKey);
+      // Confirming a payment method preference (e.g. UPI/cards) does not resolve the payment gateway decision
+      if (slot !== 'paymentMethod' || c.templateKey === 'payment_gateway') {
+        if (c.templateKey) coveredSlots.add(c.templateKey);
+        coveredSlots.add(slot);
+      }
       if (c.category === 'deliverable' || c.category === 'functionality') {
         clearFeatureCount++;
       }
@@ -361,13 +373,13 @@ export class MissingDetector {
     }
 
     for (const u of unclear) {
-      if (u.templateKey) coveredSlots.add(u.templateKey);
+      if (u.templateKey) coveredSlots.add(this.inferCanonicalSlot(u.title, u.templateKey));
       // Consolidate vague deadlines: if an Unclear relative deadline exists, do not also emit Missing deadline
       if (u.reasonCode === 'RELATIVE_DEADLINE') {
         coveredSlots.add('deadline');
       }
       if (u.reasonCode === 'AMBIGUOUS_FUNCTIONALITY' && /\bpayment\b/i.test(u.title)) {
-        coveredSlots.add('payment_requirements');
+        coveredSlots.add('paymentMethod');
       }
       coveredSlots.add(this.inferCanonicalSlot(u.title, u.templateKey));
       coveredTextParts.push(u.title.toLowerCase());
@@ -385,13 +397,15 @@ export class MissingDetector {
     // 1. Add AI-detected missing items first, deduplicating by canonical slot
     for (const raw of aiMissing) {
       const slot = this.inferCanonicalSlot(raw.title, raw.templateKey);
+      // Skip umbrella "Revision Rounds and Acceptance Criteria" so separate canonical decisions remain distinct
+      if (slot === 'umbrella_revision_acceptance') continue;
       if (!slot || seenSlots.has(slot) || coveredSlots.has(slot)) continue;
 
       seenSlots.add(slot);
       // If AI combined content & media into one item, mark both sub-slots covered
       if (slot === 'content_and_media') {
-        seenSlots.add('content_ownership');
-        seenSlots.add('images_media');
+        seenSlots.add('contentResponsibility');
+        seenSlots.add('imagesMedia');
       }
 
       results.push({
@@ -402,7 +416,7 @@ export class MissingDetector {
           whyItMatters: raw.whyItMatters,
           suggestedQuestion: raw.suggestedQuestion,
           status: 'MISSING',
-          templateKey: raw.templateKey ?? slot,
+          templateKey: slot,
         },
         rank: SLOT_PRIORITY[slot] ?? 5,
       });
@@ -410,13 +424,14 @@ export class MissingDetector {
 
     // 2. Supplement with configurable category templates if canonical slot is not covered
     for (const tpl of templates) {
-      if (coveredSlots.has(tpl.key) || seenSlots.has(tpl.key)) continue;
+      const canonicalTplKey = this.inferCanonicalSlot(tpl.title, tpl.key);
+      if (coveredSlots.has(canonicalTplKey) || seenSlots.has(canonicalTplKey)) continue;
 
       // Avoid false positives when information was supplied with different wording
       const isSatisfied = tpl.satisfiedByKeywords.some((kw) => combinedText.includes(kw));
       if (isSatisfied) continue;
 
-      seenSlots.add(tpl.key);
+      seenSlots.add(canonicalTplKey);
       results.push({
         item: {
           id: makeId(),
@@ -425,7 +440,7 @@ export class MissingDetector {
           whyItMatters: tpl.whyItMatters,
           suggestedQuestion: tpl.suggestedQuestion,
           status: 'MISSING',
-          templateKey: tpl.key,
+          templateKey: canonicalTplKey,
         },
         rank: tpl.priorityRank,
       });
