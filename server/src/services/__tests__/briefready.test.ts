@@ -160,4 +160,164 @@ describe('BriefCompiler, ChecklistService, QuestionGenerator', () => {
     expect(mobileMissing.some((m) => m.templateKey === 'platforms')).toBe(false);
     expect(mobileMissing.some((m) => m.templateKey === 'app_store_accounts')).toBe(true);
   });
+
+  it('18. Paw Palace regression: deduplicates hosting/domain, consolidates deadline, and omits false Project Purpose', () => {
+    const pawPalaceRequest =
+      'Hi, I own a pet grooming business called Paw Palace. I need a professional 4-page website with Home, Services, About Us and Contact pages. Customers should be able to view our grooming services, check their prices and request appointments through the website. I also want to showcase before-and-after photos of pets. The website should look premium, modern and friendly. It must work smoothly on mobile phones and desktops. I would love to have online payments if possible. We want to launch ASAP, preferably within the next few weeks. I already have a business logo, but I haven\'t prepared the website content and photographs yet. My staff will handle appointment requests manually.';
+
+    const confirmed = [
+      {
+        id: 'c1',
+        title: '4-Page Website',
+        description: '4-page website with Home, Services, About Us, Contact',
+        category: 'deliverable' as const,
+        quote: 'I need a professional 4-page website with Home, Services, About Us and Contact pages.',
+        status: 'CONFIRMED' as const,
+        verified: true,
+      },
+      {
+        id: 'c2',
+        title: 'Grooming Services and Pricing',
+        description: 'View grooming services and prices',
+        category: 'functionality' as const,
+        quote: 'view our grooming services, check their prices',
+        status: 'CONFIRMED' as const,
+        verified: true,
+      },
+      {
+        id: 'c3',
+        title: 'Appointment Requests',
+        description: 'Request appointments through website',
+        category: 'functionality' as const,
+        quote: 'request appointments through the website',
+        status: 'CONFIRMED' as const,
+        verified: true,
+      },
+      {
+        id: 'c4',
+        title: 'Before-and-After Photos',
+        description: 'Showcase before-and-after photos of pets',
+        category: 'functionality' as const,
+        quote: 'showcase before-and-after photos of pets',
+        status: 'CONFIRMED' as const,
+        verified: true,
+      },
+      {
+        id: 'c5',
+        title: 'Responsive Design',
+        description: 'Works on mobile phones and desktops',
+        category: 'technical' as const,
+        quote: 'work smoothly on mobile phones and desktops',
+        status: 'CONFIRMED' as const,
+        verified: true,
+      },
+      {
+        id: 'c6',
+        title: 'Logo Provided',
+        description: 'Business logo is available',
+        category: 'responsibility' as const,
+        quote: 'I already have a business logo',
+        status: 'CONFIRMED' as const,
+        verified: true,
+      },
+      {
+        id: 'c7',
+        title: 'Manual Appointment Handling',
+        description: 'Staff will handle appointment requests manually',
+        category: 'responsibility' as const,
+        quote: 'My staff will handle appointment requests manually.',
+        status: 'CONFIRMED' as const,
+        verified: true,
+      },
+    ];
+
+    const unclear = [
+      {
+        id: 'u1',
+        title: 'Premium, modern and friendly design',
+        quote: 'The website should look premium, modern and friendly.',
+        reason: 'Subjective quality descriptors lack concrete visual references.',
+        reasonCode: 'VAGUE_QUALITY' as const,
+        suggestedQuestion: 'Could you share 2 websites whose style you like?',
+        status: 'UNCLEAR' as const,
+        verified: true,
+      },
+      {
+        id: 'u2',
+        title: 'Online payments',
+        quote: 'I would love to have online payments if possible.',
+        reason: 'Payment gateway and checkout scope are unspecified.',
+        reasonCode: 'AMBIGUOUS_FUNCTIONALITY' as const,
+        suggestedQuestion: 'Which payment gateway (e.g. Stripe, PayPal) is required?',
+        status: 'UNCLEAR' as const,
+        verified: true,
+      },
+      {
+        id: 'u3',
+        title: 'ASAP / Next few weeks deadline',
+        quote: 'We want to launch ASAP, preferably within the next few weeks.',
+        reason: 'Relative timeframe without an exact calendar date.',
+        reasonCode: 'RELATIVE_DEADLINE' as const,
+        suggestedQuestion: 'What exact calendar date should the website launch?',
+        status: 'UNCLEAR' as const,
+        verified: true,
+      },
+    ];
+
+    // Verify every quotation against the source text
+    for (const c of confirmed) {
+      expect(QuoteVerifier.verify(pawPalaceRequest, c.quote).verificationStatus).toBe('VERIFIED');
+    }
+    for (const u of unclear) {
+      expect(QuoteVerifier.verify(pawPalaceRequest, u.quote).verificationStatus).toBe('VERIFIED');
+    }
+
+    // Simulate AI missing items that previously caused duplicates
+    const aiMissing = [
+      {
+        title: 'Project Budget',
+        whyItMatters: 'Defines financial scope.',
+        suggestedQuestion: 'What budget have you allocated?',
+      },
+      {
+        title: 'Hosting and Domain Setup',
+        whyItMatters: 'Clarifies hosting & domain ownership.',
+        suggestedQuestion: 'Do you have a domain and hosting?',
+      },
+      {
+        title: 'Exact delivery date',
+        whyItMatters: 'Needs exact calendar date.',
+        suggestedQuestion: 'What is the exact launch date?',
+      },
+    ];
+
+    const missing = MissingDetector.detect(
+      pawPalaceRequest,
+      'website',
+      confirmed,
+      unclear,
+      aiMissing
+    );
+
+    // Hosting/domain must appear at most once
+    const hostingItems = missing.filter((m) =>
+      /\b(hosting|domain)\b/i.test(m.title)
+    );
+    expect(hostingItems).toHaveLength(1);
+
+    // Deadline must be consolidated into the Unclear item, not duplicated in Missing
+    const deadlineItems = missing.filter(
+      (m) => m.templateKey === 'deadline' || /\b(delivery date|deadline)\b/i.test(m.title)
+    );
+    expect(deadlineItems).toHaveLength(0);
+
+    // Project Purpose must not be flagged as Missing when objectives are clear
+    const purposeItems = missing.filter(
+      (m) => m.templateKey === 'purpose' || /\bpurpose\b/i.test(m.title)
+    );
+    expect(purposeItems).toHaveLength(0);
+
+    // Highest-impact item (Project Budget) should be ranked first
+    expect(missing[0].title).toBe('Project Budget');
+  });
 });
