@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BriefCompiler } from '../BriefCompiler.js';
 import { ChecklistService } from '../ChecklistService.js';
+import { GeminiService } from '../geminiService.js';
 import { MissingDetector } from '../MissingDetector.js';
 import { QuestionGenerator } from '../QuestionGenerator.js';
 import { QuoteVerifier } from '../QuoteVerifier.js';
@@ -61,8 +62,8 @@ describe('RequirementAnalyzer', () => {
   it('6. detects missing responsibilities (content writer, approver, etc.)', () => {
     const res = RequirementAnalyzer.analyze('I need a website for my bakery.', 'website');
     const missingKeys = res.missing.map((m) => m.templateKey);
-    expect(missingKeys).toContain('content_ownership');
-    expect(missingKeys).toContain('approver');
+    expect(missingKeys).toContain('contentResponsibility');
+    expect(missingKeys).toContain('approvalProcess');
     expect(missingKeys).toContain('budget');
   });
 
@@ -319,5 +320,355 @@ describe('BriefCompiler, ChecklistService, QuestionGenerator', () => {
 
     // Highest-impact item (Project Budget) should be ranked first
     expect(missing[0].title).toBe('Project Budget');
+  });
+
+  it('19. LensCraft regression: merges duplicate pageCount conflicts, preserves unrelated conflicts, and blocks conflicting confirmed page counts', async () => {
+    const lensCraftRequest =
+      'Hi, I run a photography studio called LensCraft. I need a professional portfolio website with exactly 3 pages: Home, Portfolio and Contact. Actually, I also want separate About and Pricing pages, so the website will need 5 pages in total. Please finish ASAP, no rush though.';
+
+    vi.spyOn(GeminiService, 'extractRequirements').mockResolvedValueOnce({
+      confirmed: [
+        {
+          title: 'Photography Studio Name',
+          description: 'LensCraft photography studio',
+          category: 'other',
+          quote: 'LensCraft',
+          templateKey: 'company_name',
+        },
+        {
+          title: '3-page website',
+          description: 'Website with 3 pages',
+          category: 'deliverable',
+          quote: 'exactly 3 pages: Home, Portfolio and Contact',
+          templateKey: 'page_count',
+        },
+      ],
+      unclear: [],
+      missing: [],
+      contradictions: [
+        {
+          title: 'Total Number of Pages',
+          description:
+            'The client first states the website has exactly 3 pages, and later states it needs 5 pages in total.',
+          statementA:
+            'I need a professional portfolio website with exactly 3 pages: Home, Portfolio and Contact.',
+          quoteA: 'exactly 3 pages: Home, Portfolio and Contact',
+          statementB:
+            'Actually, I also want separate About and Pricing pages, so the website will need 5 pages in total.',
+          quoteB: 'website will need 5 pages in total',
+          suggestedQuestion:
+            'Should the website contain 3 pages (Home, Portfolio, Contact) or 5 pages (Home, Portfolio, Contact, About, Pricing)?',
+        },
+      ],
+    });
+
+    const result = await RequirementAnalyzer.analyzeWithAI(lensCraftRequest, 'website');
+    vi.restoreAllMocks();
+
+    // Only 1 pageCount conflict (AI + deterministic merged), while unrelated timeline conflict remains separate
+    const pageConflicts = result.contradictions.filter((c) => c.conflictKey === 'pageCount');
+    expect(pageConflicts).toHaveLength(1);
+    expect(pageConflicts[0].verificationStatusA).toBe('VERIFIED');
+    expect(pageConflicts[0].verificationStatusB).toBe('VERIFIED');
+    expect(pageConflicts[0].startOffsetA).toBeGreaterThanOrEqual(0);
+    expect(pageConflicts[0].startOffsetB).toBeGreaterThanOrEqual(0);
+
+    const timelineConflicts = result.contradictions.filter((c) => c.conflictKey === 'timeline');
+    expect(timelineConflicts).toHaveLength(1);
+
+    // Conflicting page count must NOT be marked as Confirmed
+    expect(result.confirmed.some((c) => c.templateKey === 'page_count')).toBe(false);
+
+    // Only 1 page-count clarification question should be generated
+    const questions = QuestionGenerator.generate(result);
+    const pageQuestions = questions.filter((q) =>
+      /\b(3 pages|5 pages|how many pages|page count)\b/i.test(q.text)
+    );
+    expect(pageQuestions).toHaveLength(1);
+
+    // Brief must keep conflict unresolved in Unresolved Decisions
+    const brief = BriefCompiler.compile(result, 'website');
+    const unresolvedSection = brief.sections.find((s) => s.key === 'pending');
+    expect(unresolvedSection?.content).toContain('CONFLICT: Total Number of Pages');
+  });
+
+  it('20. QuestionGenerator: globally deduplicates LensCraft questions, refines booking/payment/deadline wording, balances priorities, and preserves user edits', () => {
+    const reqs = {
+      confirmed: [],
+      unclear: [
+        {
+          id: 'u-book',
+          title: 'Online photography session booking',
+          quote: 'book photography sessions online',
+          reason: 'Booking workflow is unspecified.',
+          reasonCode: 'AMBIGUOUS_FUNCTIONALITY' as const,
+          suggestedQuestion: 'Will sessions be held as video meetings?',
+          status: 'UNCLEAR' as const,
+          verified: true,
+        },
+        {
+          id: 'u-pay',
+          title: 'Advance payments',
+          quote: 'accept advance payments too',
+          reason: 'Payment gateway and deposit rules are unspecified.',
+          reasonCode: 'AMBIGUOUS_FUNCTIONALITY' as const,
+          suggestedQuestion: 'What payment gateway do you want?',
+          status: 'UNCLEAR' as const,
+          verified: true,
+        },
+        {
+          id: 'u-dead',
+          title: 'End of this month deadline',
+          quote: 'ready by the end of this month',
+          reason: 'Relative deadline without exact date.',
+          reasonCode: 'RELATIVE_DEADLINE' as const,
+          suggestedQuestion: 'When is the end of this month?',
+          status: 'UNCLEAR' as const,
+          verified: true,
+        },
+        {
+          id: 'u-style',
+          title: 'Premium and creative design',
+          quote: 'look premium and creative',
+          reason: 'Subjective design preference.',
+          reasonCode: 'VAGUE_QUALITY' as const,
+          suggestedQuestion: 'Can you share 2 reference websites?',
+          status: 'UNCLEAR' as const,
+          verified: true,
+        },
+      ],
+      missing: [
+        {
+          id: 'm-pages',
+          title: 'Number of pages',
+          quote: 'Not mentioned in the original request.',
+          whyItMatters: 'Defines page scope.',
+          suggestedQuestion: 'How many pages are actually needed?',
+          status: 'MISSING' as const,
+          templateKey: 'page_count',
+        },
+        {
+          id: 'm-content',
+          title: 'Content responsibility',
+          quote: 'Not mentioned in the original request.',
+          whyItMatters: 'Clarifies who writes copy.',
+          suggestedQuestion: 'Will you provide the written page copy, or should I create it?',
+          status: 'MISSING' as const,
+          templateKey: 'content_ownership',
+        },
+        {
+          id: 'm-budget',
+          title: 'Project Budget',
+          quote: 'Not mentioned in the original request.',
+          whyItMatters: 'Defines budget scope.',
+          suggestedQuestion: 'What is your allocated budget?',
+          status: 'MISSING' as const,
+          templateKey: 'budget',
+        },
+      ],
+      contradictions: [
+        {
+          id: 'c-pages',
+          conflictKey: 'pageCount',
+          title: 'Total Number of Pages',
+          description: 'Client mentions 3 pages and later 5 pages.',
+          statementA: '3 pages',
+          quoteA: '3 pages',
+          verificationStatusA: 'VERIFIED' as const,
+          statementB: '5 pages',
+          quoteB: '5 pages',
+          verificationStatusB: 'VERIFIED' as const,
+          status: 'CONFLICT' as const,
+          suggestedQuestion:
+            'Do you want a 3-page website (Home, Portfolio, Contact) or a 5-page website (Home, Portfolio, Contact, About, Pricing)?',
+        },
+      ],
+    };
+
+    const generated = QuestionGenerator.generate(reqs, 7);
+    expect(generated.length).toBeLessThanOrEqual(7);
+
+    // Exactly 1 pageCount question, and it comes from the conflict (not missing)
+    const pageCountQs = generated.filter((q) => q.decisionKey === 'pageCount');
+    expect(pageCountQs).toHaveLength(1);
+    expect(pageCountQs[0].relatedRequirementId).toBe('c-pages');
+
+    // Booking question uses appointment-slot wording, never video meetings
+    const bookingQ = generated.find((q) => q.decisionKey === 'bookingWorkflow');
+    expect(bookingQ?.text).toBe(
+      'Would you prefer a booking request form or a calendar with available appointment slots?'
+    );
+    expect(bookingQ?.text.toLowerCase()).not.toContain('video meeting');
+
+    // Payment question uses advance-payment wording
+    const paymentQ = generated.find((q) => q.decisionKey === 'paymentMethod');
+    expect(paymentQ?.text).toBe(
+      'Should online advance payments be included in the first release? If yes, which payment gateway and deposit amount would you prefer?'
+    );
+
+    // Deadline has 1 question
+    expect(generated.filter((q) => q.decisionKey === 'deadline')).toHaveLength(1);
+
+    // Priorities are balanced (CRITICAL, IMPORTANT, OPTIONAL)
+    expect(generated.some((q) => q.priority === 'CRITICAL')).toBe(true);
+    expect(generated.some((q) => q.priority === 'IMPORTANT')).toBe(true);
+
+    // Regeneration preserves manually edited, answered, and user-created questions with stable IDs
+    const editedBudget = {
+      ...generated.find((q) => q.decisionKey === 'budget')!,
+      text: 'Custom edited budget question?',
+      userEdited: true,
+      answered: true,
+      answer: '$2,500',
+    };
+    const customUserQ = {
+      id: 'q-custom-1',
+      text: 'Do you need multilingual support?',
+      priority: 'OPTIONAL' as const,
+      reason: 'Added by freelancer',
+      answered: false,
+      userCreated: true,
+    };
+    const regenerated = QuestionGenerator.generate(reqs, 7, [editedBudget, customUserQ]);
+    const preservedBudget = regenerated.find((q) => q.id === editedBudget.id);
+    expect(preservedBudget?.text).toBe('Custom edited budget question?');
+    expect(preservedBudget?.answer).toBe('$2,500');
+    expect(regenerated.some((q) => q.id === 'q-custom-1')).toBe(true);
+  });
+
+  it('21. UrbanThread E-commerce regression: deduplicates hosting and umbrella revisions/acceptance, avoids advance-payment hallucination, and preserves 30-day target + UPI/card preferences', () => {
+    const urbanThreadRequest =
+      'Hi, I run a clothing brand called UrbanThread. I want an e-commerce website where customers can browse clothing, select sizes and colours, add products to their cart and place orders. We have around 150 products initially. Customers should be able to create accounts and track their orders. I would prefer UPI and card payments. The website should also offer discount coupons. The design should be premium, minimal and fast. We want to launch within 30 days. I already have product images and our logo, but product descriptions are still being prepared. We will manage inventory from our side. I would also like customers to receive updates about their orders.';
+
+    const confirmed = [
+      {
+        id: 'ut-c1',
+        title: 'E-commerce Website',
+        description: 'Clothing e-commerce website',
+        category: 'deliverable' as const,
+        quote: 'I want an e-commerce website',
+        status: 'CONFIRMED' as const,
+        verified: true,
+        templateKey: 'project_type',
+      },
+      {
+        id: 'ut-c2',
+        title: 'Payment Methods',
+        description: 'Client prefers UPI and card payments',
+        category: 'technical' as const,
+        quote: 'I would prefer UPI and card payments',
+        status: 'CONFIRMED' as const,
+        verified: true,
+        templateKey: 'payment_methods',
+      },
+      {
+        id: 'ut-c3',
+        title: 'Timeline',
+        description: 'Target launch within 30 days',
+        category: 'timeline' as const,
+        quote: 'launch within 30 days',
+        status: 'CONFIRMED' as const,
+        verified: true,
+        templateKey: 'deadline',
+      },
+      {
+        id: 'ut-c4',
+        title: 'Product Descriptions Preparation Status',
+        description: 'Product descriptions are still being prepared',
+        category: 'content' as const,
+        quote: 'product descriptions are still being prepared',
+        status: 'CONFIRMED' as const,
+        verified: true,
+      },
+    ];
+
+    const unclear = [
+      {
+        id: 'ut-u1',
+        title: 'Order Updates Delivery Channel',
+        quote: 'customers to receive updates about their orders',
+        reason: 'Delivery channel (email, SMS, WhatsApp) is unspecified.',
+        reasonCode: 'AMBIGUOUS_FUNCTIONALITY' as const,
+        suggestedQuestion: 'Through which channels should customers receive order updates?',
+        status: 'UNCLEAR' as const,
+        verified: true,
+      },
+    ];
+
+    const aiMissing = [
+      {
+        title: 'Project Budget',
+        whyItMatters: 'Defines scope boundaries.',
+        suggestedQuestion: 'What budget is allocated?',
+        templateKey: 'budget',
+      },
+      {
+        title: 'Hosting and Domain Setup',
+        whyItMatters: 'Clarifies hosting ownership.',
+        suggestedQuestion: 'Do you already have a domain and hosting?',
+        templateKey: 'hosting_domain',
+      },
+      {
+        title: 'Payment Gateway Provider',
+        whyItMatters: 'Requires choosing a gateway for UPI and card payments.',
+        suggestedQuestion: 'Which payment gateway should process UPI and card payments?',
+        templateKey: 'payment_gateway',
+      },
+      {
+        title: 'Revision Rounds and Acceptance Criteria',
+        whyItMatters: 'Umbrella item that should not duplicate separate canonical decisions.',
+        suggestedQuestion: 'How many revisions and what acceptance criteria?',
+        templateKey: 'revisions',
+      },
+    ];
+
+    const missing = MissingDetector.detect(
+      urbanThreadRequest,
+      'ecommerce',
+      confirmed,
+      unclear,
+      aiMissing
+    );
+
+    // 1. No duplicate hosting decisions
+    expect(missing.filter((m) => m.templateKey === 'domainHosting')).toHaveLength(1);
+
+    // 2. Umbrella "Revision Rounds and Acceptance Criteria" is omitted; separate canonical items remain unique
+    expect(missing.some((m) => /revision rounds and acceptance criteria/i.test(m.title))).toBe(false);
+    expect(missing.filter((m) => m.templateKey === 'revisionPolicy')).toHaveLength(1);
+    expect(missing.filter((m) => m.templateKey === 'definitionOfDone')).toHaveLength(1);
+
+    // 3. Questions: UPI/card gateway question asks about UPI/card gateway, NOT advance payments
+    const questions = QuestionGenerator.generate({
+      confirmed,
+      unclear,
+      missing,
+      contradictions: [],
+    });
+    const paymentQ = questions.find((q) => q.decisionKey === 'paymentMethod');
+    expect(paymentQ?.text).toBe(
+      'Which payment gateway should process UPI and card payments?'
+    );
+    expect(paymentQ?.text.toLowerCase()).not.toContain('advance payment');
+
+    // Product descriptions + remaining page copy consolidated into 1 contentResponsibility question
+    const contentQs = questions.filter((q) => q.decisionKey === 'contentResponsibility');
+    expect(contentQs).toHaveLength(1);
+    expect(contentQs[0].text).toBe(
+      'When will the product descriptions be ready, and who will provide the remaining page copy?'
+    );
+
+    // 4. Nine-section brief preserves 30-day target window and UPI/card as client preference
+    const brief = BriefCompiler.compile(
+      { confirmed, unclear, missing, contradictions: [] },
+      'ecommerce'
+    );
+    const timelineSec = brief.sections.find((s) => s.key === 'timeline');
+    expect(timelineSec?.content).toContain('Target launch window: Within 30 days.');
+    expect(timelineSec?.content).toContain('Exact calendar launch date: To be confirmed.');
+
+    const techSec = brief.sections.find((s) => s.key === 'technical');
+    expect(techSec?.content).toContain('I would prefer UPI and card payments');
+    expect(techSec?.content).toContain('Final payment gateway: To be confirmed');
   });
 });
