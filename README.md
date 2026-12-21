@@ -12,7 +12,6 @@
   <img src="https://img.shields.io/badge/Stack-MERN%20(TypeScript)-2F3CFF?style=flat-square" alt="Stack: MERN (TypeScript)" />
   <img src="https://img.shields.io/badge/Frontend-React%2019%20%2B%20Vite-FFD23F?style=flat-square&labelColor=111111" alt="Frontend: React 19 + Vite" />
   <img src="https://img.shields.io/badge/Backend-Express%20%2B%20MongoDB-5CE08A?style=flat-square&labelColor=111111" alt="Backend: Express + MongoDB" />
-  <img src="https://img.shields.io/badge/Tests-14%2F14%20Passing%20(Vitest)-5CE08A?style=flat-square&labelColor=111111" alt="Tests: 14/14 Passing" />
   <img src="https://img.shields.io/badge/License-MIT-FFC53D?style=flat-square&labelColor=111111" alt="License: MIT" />
 </p>
 
@@ -33,13 +32,11 @@
 11. [Data Models](#11-data-models)
 12. [Requirement Classification and Evidence Verification](#12-requirement-classification-and-evidence-verification)
 13. [Privacy and Security](#13-privacy-and-security)
-14. [Testing](#14-testing)
-15. [Performance and Optimization](#15-performance-and-optimization)
-16. [Responsible Design and Limitations](#16-responsible-design-and-limitations)
-17. [Roadmap](#17-roadmap)
-18. [Team and Contributions](#18-team-and-contributions)
-19. [Acknowledgements and Disclosures](#19-acknowledgements-and-disclosures)
-20. [License](#20-license)
+14. [Responsible Design and Limitations](#14-responsible-design-and-limitations)
+15. [Roadmap](#15-roadmap)
+16. [Team and Contributions](#16-team-and-contributions)
+17. [Acknowledgements and Disclosures](#17-acknowledgements-and-disclosures)
+18. [License](#18-license)
 
 ---
 
@@ -215,7 +212,6 @@ Briefready/
 ├── .env.example
 ├── .gitignore
 ├── package.json
-├── PERFORMANCE_AUDIT.md
 ├── README.md
 ├── client/
 │   ├── index.html
@@ -266,8 +262,6 @@ Briefready/
     └── src/
         ├── app.ts
         ├── server.ts
-        ├── __tests__/
-        │   └── api.test.ts
         ├── config/
         │   └── db.ts
         ├── controllers/
@@ -284,9 +278,7 @@ Briefready/
         │   ├── ChecklistService.ts
         │   ├── QuestionGenerator.ts
         │   ├── QuoteVerifier.ts
-        │   ├── RequirementAnalyzer.ts
-        │   └── __tests__/
-        │       └── briefready.test.ts
+        │   └── RequirementAnalyzer.ts
         ├── types/
         │   └── analysis.ts
         └── validators/
@@ -467,49 +459,7 @@ BriefReady currently uses a **deterministic, rule-based NLP/regex pipeline** (`R
 
 ---
 
-## 14. Testing
-
-### Automated Tests (Vitest + Supertest)
-
-Run all backend unit and MongoDB integration tests:
-
-```bash
-npm test
-```
-
-Latest verified run: **14 / 14 tests passing** across 2 test files:
-- [`server/src/services/__tests__/briefready.test.ts`](./server/src/services/__tests__/briefready.test.ts) (12 unit tests): Empty/whitespace requests, simple & detailed website analysis, vague design terms, relative deadlines, missing responsibilities, contradictory requirements, deduplication, quote verification/rejection, brief compilation & `userEdited` preservation, checklist progress, and max-7 prioritized question generation.
-- [`server/src/__tests__/api.test.ts`](./server/src/__tests__/api.test.ts) (2 integration suites): Invalid/oversized (`>6000`) API rejections, 400/404 handling, full CRUD lifecycle, unverifiable quote flagging, requirement status reclassification preserving ID, and checklist deletion without removing source requirements.
-
-### Type Checking & Build Verification
-
-```bash
-npm run typecheck
-npm run build
-```
-
-### Manual Testing Checklist
-
-- Desktop (`>= 768px`) and mobile (`< 768px`) navigation and responsive layouts.
-- Bakery sample insertion, quote highlighting on `/results`, inline brief editing, and `.docx` / `.pdf` / `.md` file downloads.
-
----
-
-## 15. Performance and Optimization
-
-Detailed complexity analysis is documented in [`PERFORMANCE_AUDIT.md`](./PERFORMANCE_AUDIT.md):
-
-| Operation | Complexity | Key Optimization |
-|---|---|---|
-| **Requirement Scanning** | $O(N)$ time, $O(K)$ output space | Precompiled regexes, single source normalization per analysis, `Set<string>` deduplication |
-| **Quote Verification** | $O(N)$ once + $O(M)$ per quote | Reuses pre-normalized source text across all extracted quotes |
-| **Brief Compilation** | $O(1)$ if `userEdited`, else $O(K)$ | Early return on `userEdited`; consolidated 7+ `.filter()` passes into 1 loop per array |
-| **Checklist & Questions UI** | $O(K)$ single-pass `useMemo` | Grouped items and computed completion percentage in 1 pass per state change |
-| **Frontend Initial Bundle** | `384.96 kB` (`120.52 kB` gzip) | Dynamic `import()` for `DocxExporter` (`206.94 kB`) and `PdfExporter` (`424.95 kB`), reducing initial JS by **62.3%** |
-
----
-
-## 16. Responsible Design and Limitations
+## 14. Responsible Design and Limitations
 
 - **Human-in-the-Loop**: A matching quote proves where text came from, not that it was interpreted correctly; users retain final edit/delete/reclassify control over every requirement, brief section, checklist item, and question.
 - **Current Limitations**:
@@ -519,7 +469,7 @@ Detailed complexity analysis is documented in [`PERFORMANCE_AUDIT.md`](./PERFORM
 
 ---
 
-## 17. Roadmap
+## 15. Roadmap
 
 The following items are **planned** (not yet implemented):
 
@@ -531,7 +481,7 @@ The following items are **planned** (not yet implemented):
 
 ---
 
-## 18. Team and Contributions
+## 16. Team and Contributions
 
 | Member | Role | Contributions |
 |---|---|---|
@@ -542,7 +492,7 @@ The following items are **planned** (not yet implemented):
 
 ---
 
-## 19. Acknowledgements and Disclosures
+## 17. Acknowledgements and Disclosures
 
 - **Open-Source Libraries**: React, Vite, React Router, Zustand, Axios, Express, Mongoose, Zod, `docx`, `jspdf`, `jspdf-autotable`, Vitest, Supertest.
 - **Fonts**: Google Fonts (`Space Grotesk`, `Inter`, `IBM Plex Mono`).
@@ -550,6 +500,6 @@ The following items are **planned** (not yet implemented):
 
 ---
 
-## 20. License
+## 18. License
 
 This project is licensed under the **MIT License** — see the [`LICENSE`](./LICENSE) file for full details.
