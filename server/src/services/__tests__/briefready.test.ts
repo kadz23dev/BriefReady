@@ -552,6 +552,60 @@ describe('BriefCompiler, ChecklistService, QuestionGenerator', () => {
         templateKey: 'project_type',
       },
       {
+        id: 'ut-c1b',
+        title: 'Initial 150-Product Catalogue',
+        description: 'Around 150 products initially',
+        category: 'deliverable' as const,
+        quote: '150 products initially',
+        status: 'CONFIRMED' as const,
+        verified: true,
+      },
+      {
+        id: 'ut-c1c',
+        title: 'Product Browsing, Size and Colour Selection',
+        description: 'Browse clothing, select sizes and colours',
+        category: 'functionality' as const,
+        quote: 'browse clothing, select sizes and colours',
+        status: 'CONFIRMED' as const,
+        verified: true,
+      },
+      {
+        id: 'ut-c1d',
+        title: 'Shopping Cart and Order Placement',
+        description: 'Add products to cart and place orders',
+        category: 'functionality' as const,
+        quote: 'add products to their cart and place orders',
+        status: 'CONFIRMED' as const,
+        verified: true,
+      },
+      {
+        id: 'ut-c1e',
+        title: 'Customer Accounts and Order Tracking',
+        description: 'Create accounts and track orders',
+        category: 'functionality' as const,
+        quote: 'create accounts and track their orders',
+        status: 'CONFIRMED' as const,
+        verified: true,
+      },
+      {
+        id: 'ut-c1f',
+        title: 'Discount Coupons',
+        description: 'Offer discount coupons',
+        category: 'functionality' as const,
+        quote: 'offer discount coupons',
+        status: 'CONFIRMED' as const,
+        verified: true,
+      },
+      {
+        id: 'ut-c1g',
+        title: 'Order Updates',
+        description: 'Customers receive updates about their orders',
+        category: 'functionality' as const,
+        quote: 'customers to receive updates about their orders',
+        status: 'CONFIRMED' as const,
+        verified: true,
+      },
+      {
         id: 'ut-c2',
         title: 'Payment Methods',
         description: 'Client prefers UPI and card payments',
@@ -566,7 +620,7 @@ describe('BriefCompiler, ChecklistService, QuestionGenerator', () => {
         title: 'Timeline',
         description: 'Target launch within 30 days',
         category: 'timeline' as const,
-        quote: 'launch within 30 days',
+        quote: 'launch within 30 days.',
         status: 'CONFIRMED' as const,
         verified: true,
         templateKey: 'deadline',
@@ -658,17 +712,211 @@ describe('BriefCompiler, ChecklistService, QuestionGenerator', () => {
       'When will the product descriptions be ready, and who will provide the remaining page copy?'
     );
 
-    // 4. Nine-section brief preserves 30-day target window and UPI/card as client preference
+    // Notification channel has 1 clarification question without duplicates
+    expect(questions.filter((q) => q.decisionKey === 'notificationChannel')).toHaveLength(1);
+    expect(questions.length).toBeLessThanOrEqual(7);
+
+    // 4. Nine-section brief preserves 30-day target window (no double ".."), all confirmed items, and UPI/card preference
     const brief = BriefCompiler.compile(
       { confirmed, unclear, missing, contradictions: [] },
       'ecommerce'
     );
     const timelineSec = brief.sections.find((s) => s.key === 'timeline');
     expect(timelineSec?.content).toContain('Target launch window: Within 30 days.');
+    expect(timelineSec?.content).not.toContain('..');
     expect(timelineSec?.content).toContain('Exact calendar launch date: To be confirmed.');
+
+    const deliverablesSec = brief.sections.find((s) => s.key === 'deliverables');
+    expect(deliverablesSec?.content).toContain('150-Product Catalogue');
+
+    const funcSec = brief.sections.find((s) => s.key === 'functionality');
+    expect(funcSec?.content).toContain('Product Browsing, Size and Colour Selection');
+    expect(funcSec?.content).toContain('Shopping Cart and Order Placement');
+    expect(funcSec?.content).toContain('Customer Accounts and Order Tracking');
+    expect(funcSec?.content).toContain('Discount Coupons');
+    expect(funcSec?.content).toContain('Order Updates');
 
     const techSec = brief.sections.find((s) => s.key === 'technical');
     expect(techSec?.content).toContain('I would prefer UPI and card payments');
-    expect(techSec?.content).toContain('Final payment gateway: To be confirmed');
+    expect(techSec?.content).toContain('Payment gateway provider: To be confirmed');
+  });
+
+  it('22. SoleStreet PDF brief regression: fixes brand name, meaningful objectives, 120-product catalog, assets status, and ecommerce page question', () => {
+    const soleStreetRequest =
+      'Hi, I own an online footwear brand called SoleStreet. I want to launch an e-commerce website where customers can explore our shoes, filter products by category, select sizes, add products to their cart and complete their orders. We are planning to launch with approximately 120 products, including sneakers, formal shoes and casual footwear. Customers should be able to register, log in and track their orders. We would prefer UPI and credit/debit card payments. We also want to offer promotional discount codes and send customers updates whenever their orders are shipped or delivered. The website should have a premium, minimal and fast design. We are targeting a launch within the next 30 days. Our logo and product photographs are ready. Product descriptions are currently being written by our team. We will manage product inventory ourselves.';
+
+    const confirmed = [
+      {
+        id: 'ss-c1',
+        title: 'E-commerce Website',
+        description: 'Launch an e-commerce website for SoleStreet footwear brand',
+        category: 'deliverable' as const,
+        quote: 'launch an e-commerce website',
+        status: 'CONFIRMED' as const,
+        verified: true,
+        templateKey: 'website_type',
+      },
+      {
+        id: 'ss-c2',
+        title: 'Product Filtering',
+        description: 'Allow customers to filter products by category and select sizes',
+        category: 'functionality' as const,
+        quote: 'filter products by category, select sizes',
+        status: 'CONFIRMED' as const,
+        verified: true,
+      },
+      {
+        id: 'ss-c3',
+        title: 'Cart and Checkout',
+        description: 'Add products to cart and complete orders',
+        category: 'functionality' as const,
+        quote: 'add products to their cart and complete their orders',
+        status: 'CONFIRMED' as const,
+        verified: true,
+      },
+      {
+        id: 'ss-c4',
+        title: 'Product Catalog Scope',
+        description: 'Launch with approximately 120 products including sneakers, formal shoes, and casual footwear',
+        category: 'content' as const,
+        quote: 'approximately 120 products, including sneakers, formal shoes and casual footwear',
+        status: 'CONFIRMED' as const,
+        verified: true,
+        templateKey: 'product_catalog',
+      },
+      {
+        id: 'ss-c5',
+        title: 'User Accounts',
+        description: 'Customers should be able to register, log in, and track their orders',
+        category: 'functionality' as const,
+        quote: 'register, log in and track their orders',
+        status: 'CONFIRMED' as const,
+        verified: true,
+      },
+      {
+        id: 'ss-c6',
+        title: 'Preferred Payment Methods',
+        description: 'Prefer UPI and credit/debit card payments',
+        category: 'functionality' as const,
+        quote: 'UPI and credit/debit card payments',
+        status: 'CONFIRMED' as const,
+        verified: true,
+        templateKey: 'payment_methods',
+      },
+      {
+        id: 'ss-c7',
+        title: 'Promotional Discount Codes',
+        description: 'Offer promotional discount codes',
+        category: 'functionality' as const,
+        quote: 'offer promotional discount codes',
+        status: 'CONFIRMED' as const,
+        verified: true,
+      },
+      {
+        id: 'ss-c8',
+        title: 'Order Notifications',
+        description: 'Send customers updates whenever their orders are shipped or delivered',
+        category: 'functionality' as const,
+        quote: 'send customers updates whenever their orders are shipped or delivered',
+        status: 'CONFIRMED' as const,
+        verified: true,
+        templateKey: 'order_notifications',
+      },
+      {
+        id: 'ss-c9',
+        title: 'Assets Status: Logo and Photos',
+        description: 'Logo and product photographs are ready',
+        category: 'content' as const,
+        quote: 'Our logo and product photographs are ready',
+        status: 'CONFIRMED' as const,
+        verified: true,
+        templateKey: 'brand_assets',
+      },
+      {
+        id: 'ss-c10',
+        title: 'Assets Status: Product Descriptions',
+        description: 'Product descriptions are currently being written by the team',
+        category: 'content' as const,
+        quote: 'Product descriptions are currently being written by our team',
+        status: 'CONFIRMED' as const,
+        verified: true,
+        templateKey: 'content_responsibility',
+      },
+      {
+        id: 'ss-c11',
+        title: 'Inventory Management Responsibility',
+        description: 'Client will manage product inventory themselves',
+        category: 'responsibility' as const,
+        quote: 'We will manage product inventory ourselves',
+        status: 'CONFIRMED' as const,
+        verified: true,
+        templateKey: 'inventory_management',
+      },
+      {
+        id: 'ss-c12',
+        title: 'SoloStreet',
+        description: 'SoloStreet',
+        category: 'other' as const,
+        quote: 'Manual entry (unquoted)',
+        status: 'CONFIRMED' as const,
+        verified: false,
+      },
+    ];
+
+    const unclear = [
+      {
+        id: 'ss-u1',
+        title: 'Launch Deadline',
+        quote: 'within the next 30 days',
+        reason: 'Relative launch window without an exact calendar date.',
+        reasonCode: 'RELATIVE_DEADLINE' as const,
+        suggestedQuestion: 'What exact calendar date should the website launch?',
+        status: 'UNCLEAR' as const,
+        verified: true,
+      },
+    ];
+
+    const missing = MissingDetector.detect(soleStreetRequest, 'ecommerce', confirmed, unclear);
+    const brief = BriefCompiler.compile(
+      { confirmed, unclear, missing, contradictions: [] },
+      'ecommerce',
+      undefined,
+      soleStreetRequest
+    );
+
+    // 1. Exact brand name extracted & malformed "SoloStreet: SoloStreet" excluded
+    expect(brief.clientName).toBe('SoleStreet');
+    expect(brief.title).toContain('SoleStreet');
+
+    const objSec = brief.sections.find((s) => s.key === 'objectives');
+    expect(objSec?.content).not.toContain('SoloStreet');
+    expect(objSec?.content).toContain('filter products by category');
+    expect(objSec?.content).toContain('promotional discount codes');
+
+    // 2. 120-product catalog + all three categories in deliverables
+    const delivSec = brief.sections.find((s) => s.key === 'deliverables');
+    expect(delivSec?.content).toContain('approximately 120 products');
+    expect(delivSec?.content).toContain('sneakers');
+    expect(delivSec?.content).toContain('formal shoes');
+    expect(delivSec?.content).toContain('casual footwear');
+
+    // 3. Assets & inventory preserved in responsibilities
+    const respSec = brief.sections.find((s) => s.key === 'responsibilities');
+    expect(respSec?.content).toContain('Our logo and product photographs are ready');
+    expect(respSec?.content).toContain('Product descriptions are currently being written by our team');
+    expect(respSec?.content).toContain('We will manage product inventory ourselves');
+
+    // 4. Functional & technical sections preserve all confirmed features + unresolved gateway/notifications
+    const funcSec = brief.sections.find((s) => s.key === 'functionality');
+    expect(funcSec?.content).toContain('Order Notifications');
+    expect(funcSec?.content).toContain('User Accounts');
+
+    const techSec = brief.sections.find((s) => s.key === 'technical');
+    expect(techSec?.content).toContain('Payment gateway provider: To be confirmed');
+    expect(techSec?.content).toContain('Notification delivery provider/channel: To be confirmed');
+
+    // 5. E-commerce page-count question asks about informational/policy pages
+    const pageMissing = missing.find((m) => m.templateKey === 'pageCount');
+    expect(pageMissing?.suggestedQuestion).toContain('informational and policy pages');
   });
 });
