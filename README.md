@@ -129,22 +129,7 @@ Official brand asset: [`./client/public/assets/briefready-logo.png`](./client/pu
 
 ## 4. How BriefReady Works
 
-```mermaid
-flowchart TD
-    A[Client Request] --> B[Input Validation: 1-6000 chars]
-    B --> C[RequirementAnalyzer: O-N Single-Pass Scan]
-    C --> D[Requirement Classification]
-    D --> E[Confirmed]
-    D --> F[Unclear]
-    D --> G[Missing]
-    E --> H[QuoteVerifier: Exact and Normalized Match]
-    F --> H
-    G --> I[Not mentioned in original request]
-    H --> J[BriefCompiler / ChecklistService / QuestionGenerator]
-    I --> J
-    J --> K[Interactive Workspace: Results, Brief, Checklist, Questions]
-    K --> L[Export: DOCX, PDF, Markdown, Clipboard]
-```
+![How BriefReady Works](./docs/screenshots/workflow.png)
 
 **Core Principle**: Assumptions are never silently presented as confirmed facts. Unresolved or unquoted items remain visibly marked `"To be confirmed"` until the user verifies or edits them.
 
@@ -163,44 +148,16 @@ flowchart TD
 | **Database** | MongoDB, Mongoose 8 | Persistent document storage for analyses, requirements, briefs, checklists, and questions |
 | **Validation** | Zod | Runtime request payload validation and 6,000-character enforcement |
 | **Testing** | Vitest, Supertest | Unit tests for core engines and integration tests against MongoDB |
-| **AI Provider** | *None integrated (Deterministic Engine)* | Current version uses deterministic rule-based parsing and quote verification with zero external AI API calls |
+| **AI Provider** | Google Gemini Flash (`@google/genai`) | Server-side structured JSON extraction (`gemini-2.5-flash`) paired with deterministic quote verification and conflict/missing detection |
 
 ---
 
 ## 6. System Architecture
 
-```mermaid
-flowchart LR
-    subgraph Client [React + TypeScript + Vite]
-        UI[Pages: Landing, Analyze, Results, Brief, Checklist, Questions]
-        Store[Zustand Store]
-        API[Axios Client]
-        Exp[Lazy Exporters: DOCX, PDF, Markdown]
-    end
-
-    subgraph Server [Node.js + Express + TypeScript]
-        Routes[analysisRoutes]
-        Ctrl[AnalysisController]
-        Val[Zod Validators]
-        Svc[AnalysisService]
-        Eng[Engines: RequirementAnalyzer, QuoteVerifier, BriefCompiler, ChecklistService, QuestionGenerator]
-    end
-
-    DB[(MongoDB: Analysis Collection)]
-
-    UI --> Store
-    Store --> API
-    UI --> Exp
-    API -->|HTTP JSON /api/analyses| Routes
-    Routes --> Ctrl
-    Ctrl --> Val
-    Ctrl --> Svc
-    Svc --> Eng
-    Svc --> DB
-```
+![BriefReady System Architecture](./docs/screenshots/architecture.png)
 
 - **Frontend**: Presentation components remain decoupled from database logic. All mutations go through `useAnalysisStore` -> `analysisApi` -> Express REST API.
-- **Backend**: Express routes delegate to `AnalysisController` (request parsing/response) -> `AnalysisService` (orchestration & persistence) -> domain services (`RequirementAnalyzer`, `QuoteVerifier`, `BriefCompiler`, `ChecklistService`, `QuestionGenerator`).
+- **Backend**: Express routes delegate to `AnalysisController` (request parsing/response) -> `AnalysisService` (orchestration & persistence) -> `GeminiService` + deterministic domain services (`RequirementAnalyzer`, `QuoteVerifier`, `MissingDetector`, `BriefCompiler`, `ChecklistService`, `QuestionGenerator`).
 - **Exporters**: `DocxExporter`, `PdfExporter`, and `MarkdownExporter` consume a single unified `StructuredBriefDocument` built by `briefDocumentBuilder.ts`.
 
 ---
