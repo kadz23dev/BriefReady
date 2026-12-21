@@ -26,7 +26,7 @@ function classifyUnclearPriority(reasonCode: string): QuestionPriority {
 }
 
 function classifyMissingPriority(templateKey?: string): QuestionPriority {
-  if (templateKey === 'budget' || templateKey === 'deadline') {
+  if (templateKey === 'budget' || templateKey === 'deadline' || templateKey === 'payment_requirements') {
     return 'CRITICAL';
   }
   if (
@@ -43,7 +43,7 @@ function classifyMissingPriority(templateKey?: string): QuestionPriority {
 
 /**
  * QuestionGenerator creates up to 7 prioritized, deduplicated, polite,
- * and actionable client questions from unclear and missing requirements.
+ * and actionable client questions from contradictions, unclear, and missing requirements.
  */
 export class QuestionGenerator {
   static generate(
@@ -60,6 +60,17 @@ export class QuestionGenerator {
       candidates.push(q);
     };
 
+    for (const conflict of requirements.contradictions ?? []) {
+      pushUnique({
+        id: makeId(),
+        text: conflict.suggestedQuestion,
+        priority: 'CRITICAL',
+        relatedRequirementId: conflict.id,
+        reason: conflict.description,
+        answered: false,
+      });
+    }
+
     for (const uncl of requirements.unclear) {
       pushUnique({
         id: makeId(),
@@ -67,6 +78,7 @@ export class QuestionGenerator {
         priority: classifyUnclearPriority(uncl.reasonCode),
         relatedRequirementId: uncl.id,
         reason: uncl.reason,
+        answered: false,
       });
     }
 
@@ -77,6 +89,7 @@ export class QuestionGenerator {
         priority: classifyMissingPriority(miss.templateKey),
         relatedRequirementId: miss.id,
         reason: miss.whyItMatters,
+        answered: false,
       });
     }
 

@@ -2,11 +2,15 @@ import { NextFunction, Request, Response } from 'express';
 import { AnalysisService } from '../services/AnalysisService.js';
 import {
   createAnalysisSchema,
+  createChecklistItemSchema,
+  createQuestionSchema,
+  PROJECT_TYPES,
   updateAnalysisSchema,
   updateChecklistItemSchema,
   updateQuestionSchema,
   updateRequirementSchema,
 } from '../validators/analysisValidator.js';
+import { ProjectType } from '../types/analysis.js';
 
 function paramStr(val: string | string[] | undefined): string {
   return Array.isArray(val) ? val[0] : (val ?? '');
@@ -53,10 +57,10 @@ export class AnalysisController {
 
   static async reanalyze(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const projectType =
-        req.body?.projectType === 'website' || req.body?.projectType === 'general'
-          ? req.body.projectType
-          : undefined;
+      const rawType = req.body?.projectType;
+      const projectType = (PROJECT_TYPES as readonly string[]).includes(rawType)
+        ? (rawType as ProjectType)
+        : undefined;
       const doc = await AnalysisService.reanalyze(paramStr(req.params.id), projectType);
       res.json(doc);
     } catch (err) {
@@ -90,6 +94,16 @@ export class AnalysisController {
     }
   }
 
+  static async createChecklistItem(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const parsed = createChecklistItemSchema.parse(req.body);
+      const doc = await AnalysisService.createChecklistItem(paramStr(req.params.id), parsed);
+      res.status(201).json(doc);
+    } catch (err) {
+      next(err);
+    }
+  }
+
   static async updateChecklistItem(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const parsed = updateChecklistItemSchema.parse(req.body);
@@ -111,6 +125,16 @@ export class AnalysisController {
         paramStr(req.params.itemId)
       );
       res.json(doc);
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async createQuestion(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const parsed = createQuestionSchema.parse(req.body);
+      const doc = await AnalysisService.createQuestion(paramStr(req.params.id), parsed);
+      res.status(201).json(doc);
     } catch (err) {
       next(err);
     }

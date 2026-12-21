@@ -2,6 +2,15 @@ import { z } from 'zod';
 
 export const MAX_REQUEST_CHARS = 6000;
 
+export const PROJECT_TYPES = [
+  'website',
+  'mobile',
+  'ecommerce',
+  'uiux',
+  'software',
+  'general',
+] as const;
+
 export const createAnalysisSchema = z.object({
   originalRequest: z
     .string({ required_error: 'Client request is required.' })
@@ -11,11 +20,11 @@ export const createAnalysisSchema = z.object({
       (s) => s.length <= MAX_REQUEST_CHARS,
       `Client request cannot exceed ${MAX_REQUEST_CHARS} characters.`
     ),
-  projectType: z.enum(['website', 'general']).default('website'),
+  projectType: z.enum(PROJECT_TYPES).default('website'),
 });
 
 export const updateAnalysisSchema = z.object({
-  projectType: z.enum(['website', 'general']).optional(),
+  projectType: z.enum(PROJECT_TYPES).optional(),
   brief: z
     .object({
       title: z.string().min(1).max(200),
@@ -96,6 +105,12 @@ export const updateRequirementSchema = z.object({
   status: z.enum(['CONFIRMED', 'UNCLEAR', 'MISSING']).optional(),
 });
 
+export const createChecklistItemSchema = z.object({
+  title: z.string().trim().min(1, 'Title is required').max(200),
+  description: z.string().trim().max(500).default(''),
+  status: z.enum(['CONFIRMED', 'PENDING']).default('PENDING'),
+});
+
 export const updateChecklistItemSchema = z.object({
   title: z.string().trim().min(1).max(200).optional(),
   description: z.string().trim().max(500).optional(),
@@ -103,8 +118,16 @@ export const updateChecklistItemSchema = z.object({
   completed: z.boolean().optional(),
 });
 
+export const createQuestionSchema = z.object({
+  text: z.string().trim().min(1, 'Question text is required').max(500),
+  priority: z.enum(['CRITICAL', 'IMPORTANT', 'OPTIONAL']).default('IMPORTANT'),
+  reason: z.string().trim().max(500).default('Added manually'),
+});
+
 export const updateQuestionSchema = z.object({
   text: z.string().trim().min(1).max(500).optional(),
   priority: z.enum(['CRITICAL', 'IMPORTANT', 'OPTIONAL']).optional(),
   reason: z.string().trim().max(500).optional(),
+  answered: z.boolean().optional(),
+  answer: z.string().trim().max(2000).optional(),
 });

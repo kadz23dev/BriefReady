@@ -14,6 +14,7 @@ export class ChecklistService {
   static generate(requirements: RequirementCollection): ChecklistItem[] {
     const items: ChecklistItem[] = [];
     const seen = new Set<string>();
+    const now = new Date().toISOString();
 
     for (const conf of requirements.confirmed) {
       const key = conf.title.toLowerCase();
@@ -26,6 +27,8 @@ export class ChecklistService {
         status: 'CONFIRMED',
         sourceRequirementId: conf.id,
         completed: false,
+        createdAt: now,
+        updatedAt: now,
       });
     }
 
@@ -40,6 +43,8 @@ export class ChecklistService {
         status: 'PENDING',
         sourceRequirementId: uncl.id,
         completed: false,
+        createdAt: now,
+        updatedAt: now,
       });
     }
 
@@ -63,6 +68,8 @@ export class ChecklistService {
         status: 'PENDING',
         sourceRequirementId: miss.id,
         completed: false,
+        createdAt: now,
+        updatedAt: now,
       });
     }
 

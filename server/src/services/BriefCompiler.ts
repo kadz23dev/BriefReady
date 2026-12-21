@@ -15,7 +15,7 @@ function formatBriefDate(date = new Date()): string {
 }
 
 /**
- * BriefCompiler compiles a structured 7-section Project Brief strictly from
+ * BriefCompiler compiles a structured 9-section Project Brief strictly from
  * Confirmed requirements. Unresolved items are explicitly marked "To be confirmed".
  * Uses a single O(K) pass over requirements and exits in O(1) when userEdited is true.
  */
@@ -33,13 +33,15 @@ export class BriefCompiler {
       };
     }
 
-    const { confirmed, unclear, missing } = requirements;
+    const { confirmed, unclear, missing, contradictions = [] } = requirements;
 
     // Single O(K) pass over confirmed requirements
     let primaryDeliverable: ConfirmedRequirement | undefined;
     const deliverableSummaries: string[] = [];
     const deliverableTexts: string[] = [];
+    const objectiveTexts: string[] = [];
     const functionalTexts: string[] = [];
+    const technicalTexts: string[] = [];
     const timelineTitles: string[] = [];
     const budgetTitles: string[] = [];
     const respTexts: string[] = [];
@@ -53,12 +55,16 @@ export class BriefCompiler {
       } else if (r.category === 'functionality') {
         deliverableSummaries.push(r.title);
         functionalTexts.push(`${r.title}: Requested (“${r.quote}”).`);
+      } else if (r.category === 'technical') {
+        technicalTexts.push(`${r.title} (“${r.quote}”)`);
       } else if (r.category === 'timeline') {
         timelineTitles.push(r.title);
       } else if (r.category === 'budget') {
         budgetTitles.push(r.title);
-      } else if (r.category === 'responsibility') {
+      } else if (r.category === 'responsibility' || r.category === 'content') {
         respTexts.push(`${r.title} (“${r.quote}”)`);
+      } else if (r.category === 'other') {
+        objectiveTexts.push(`${r.title}: ${r.description}`);
       }
       if (!dodConfirmedDesc && r.templateKey === 'definition_of_done') {
         dodConfirmedDesc = r.description;
@@ -92,6 +98,11 @@ export class BriefCompiler {
       }
     }
 
+    // Include contradictions in unresolved decisions
+    for (const c of contradictions) {
+      pendingTitles.push(`CONFLICT: ${c.title}`);
+    }
+
     const defaultTitle = primaryDeliverable
       ? primaryDeliverable.title
       : projectType === 'website'
@@ -102,6 +113,11 @@ export class BriefCompiler {
       deliverableSummaries.length > 0
         ? `Confirmed scope includes: ${deliverableSummaries.join('; ')}.`
         : 'To be confirmed.';
+
+    const objectivesContent =
+      objectiveTexts.length > 0
+        ? objectiveTexts.join(' ')
+        : 'Primary business objectives: To be confirmed.';
 
     const deliverablesContent =
       deliverableTexts.length > 0
@@ -114,6 +130,11 @@ export class BriefCompiler {
       functionalContent += ` Unresolved details (${unclearFuncReasons.join('; ')}): To be confirmed.`;
     }
 
+    const technicalContent =
+      technicalTexts.length > 0
+        ? `${technicalTexts.join('. ')}.`
+        : 'Hosting, domain, integrations, and technical stack: To be confirmed.';
+
     const deadlinePart =
       timelineTitles.length > 0
         ? `Launch date: ${timelineTitles.join(', ')}.`
@@ -124,7 +145,7 @@ export class BriefCompiler {
       budgetTitles.length > 0
         ? `Budget: ${budgetTitles.join(', ')}.`
         : 'Budget: To be confirmed.';
-    const constraintsContent = `${deadlinePart} ${budgetPart}`;
+    const timelineContent = `${deadlinePart} ${budgetPart}`;
 
     const respPart =
       respTexts.length > 0
@@ -144,49 +165,63 @@ export class BriefCompiler {
       {
         id: 's1',
         key: 'overview',
-        heading: '1. Project overview',
+        heading: '1. Project Overview',
         content: overviewContent,
         hasPending: deliverableSummaries.length === 0,
       },
       {
         id: 's2',
+        key: 'objectives',
+        heading: '2. Project Objectives',
+        content: objectivesContent,
+        hasPending: objectiveTexts.length === 0,
+      },
+      {
+        id: 's3',
         key: 'deliverables',
-        heading: '2. Confirmed deliverables',
+        heading: '3. Confirmed Deliverables',
         content: deliverablesContent,
         hasPending: deliverableTexts.length === 0,
       },
       {
-        id: 's3',
+        id: 's4',
         key: 'functionality',
-        heading: '3. Functional requirements',
+        heading: '4. Functional Requirements',
         content: functionalContent,
         hasPending: functionalTexts.length === 0 || unclearFuncReasons.length > 0,
       },
       {
-        id: 's4',
-        key: 'constraints',
-        heading: '4. Constraints and deadlines',
-        content: constraintsContent,
+        id: 's5',
+        key: 'technical',
+        heading: '5. Technical Constraints',
+        content: technicalContent,
+        hasPending: technicalTexts.length === 0,
+      },
+      {
+        id: 's6',
+        key: 'timeline',
+        heading: '6. Timeline and Deadlines',
+        content: timelineContent,
         hasPending: timelineTitles.length === 0 || budgetTitles.length === 0,
       },
       {
-        id: 's5',
+        id: 's7',
         key: 'responsibilities',
-        heading: '5. Responsibilities',
+        heading: '7. Responsibilities',
         content: responsibilitiesContent,
         hasPending: respTexts.length === 0 || missingRespTitles.length > 0,
       },
       {
-        id: 's6',
+        id: 's8',
         key: 'pending',
-        heading: '6. Pending decisions',
+        heading: '8. Unresolved Decisions',
         content: pendingContent,
         hasPending: pendingTitles.length > 0,
       },
       {
-        id: 's7',
+        id: 's9',
         key: 'definition_of_done',
-        heading: '7. Definition of done',
+        heading: '9. Definition of Done',
         content: dodContent,
         hasPending: !dodConfirmedDesc,
       },

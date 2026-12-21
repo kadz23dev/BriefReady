@@ -33,7 +33,7 @@ export class AnalysisService {
     originalRequest: string,
     projectType: ProjectType
   ): Promise<AnalysisDoc> {
-    const requirements = RequirementAnalyzer.analyze(originalRequest, projectType);
+    const requirements = await RequirementAnalyzer.analyzeWithAI(originalRequest, projectType);
     const brief = BriefCompiler.compile(requirements, projectType);
     const checklist = ChecklistService.generate(requirements);
     const questions = QuestionGenerator.generate(requirements);
@@ -63,7 +63,7 @@ export class AnalysisService {
   static async reanalyze(id: string, projectType?: ProjectType): Promise<AnalysisDoc> {
     const doc = await this.getAnalysisById(id);
     const nextType = projectType ?? doc.projectType;
-    const requirements = RequirementAnalyzer.analyze(doc.originalRequest, nextType);
+    const requirements = await RequirementAnalyzer.analyzeWithAI(doc.originalRequest, nextType);
     doc.projectType = nextType;
     doc.requirements = requirements;
     doc.brief = BriefCompiler.compile(requirements, nextType, doc.brief);
@@ -133,7 +133,13 @@ export class AnalysisService {
       const quote = req.quote?.trim() || '';
       const verification = quote
         ? QuoteVerifier.verify(doc.originalRequest, quote)
-        : { verified: false, exactMatch: false, startIndex: -1, endIndex: -1 };
+        : {
+            verified: false,
+            exactMatch: false,
+            verificationStatus: 'UNVERIFIED' as const,
+            startOffset: -1,
+            endOffset: -1,
+          };
 
       if (req.status === 'CONFIRMED') {
         doc.requirements.confirmed.push({
@@ -142,6 +148,9 @@ export class AnalysisService {
           description: req.description || req.title,
           category: req.category || 'other',
           quote: quote || 'Manual entry (unquoted)',
+          startOffset: verification.startOffset,
+          endOffset: verification.endOffset,
+          verificationStatus: verification.verificationStatus,
           status: 'CONFIRMED',
           verified: verification.verified,
           needsReview: !verification.verified,
@@ -151,11 +160,15 @@ export class AnalysisService {
           id: makeId('uncl'),
           title: req.title,
           quote: quote || 'Manual entry',
+          startOffset: verification.startOffset,
+          endOffset: verification.endOffset,
+          verificationStatus: verification.verificationStatus,
           reason: req.reason || 'Needs clarification.',
           reasonCode: 'MANUAL_REVIEW',
           suggestedQuestion: req.suggestedQuestion || `Could you clarify "${req.title}"?`,
           status: 'UNCLEAR',
           verified: verification.verified,
+          needsReview: !verification.verified,
         });
       } else {
         doc.requirements.missing.push({
@@ -173,12 +186,15 @@ export class AnalysisService {
     }
 
     if (payload.addChecklistItem) {
+      const now = new Date().toISOString();
       const newItem: ChecklistItem = {
         id: makeId('chk'),
         title: payload.addChecklistItem.title,
         description: payload.addChecklistItem.description,
         status: payload.addChecklistItem.status,
         completed: false,
+        createdAt: now,
+        updatedAt: now,
       };
       doc.checklist.push(newItem);
     }
@@ -189,6 +205,7 @@ export class AnalysisService {
         text: payload.addQuestion.text,
         priority: payload.addQuestion.priority,
         reason: payload.addQuestion.reason,
+        answered: false,
       });
     }
 
@@ -250,6 +267,9 @@ export class AnalysisService {
           item.quote = updates.quote;
           const v = QuoteVerifier.verify(doc.originalRequest, updates.quote);
           item.verified = v.verified;
+          item.startOffset = v.startOffset;
+          item.endOffset = v.endOffset;
+          item.verificationStatus = v.verificationStatus;
           item.needsReview = !v.verified;
         }
       } else if (foundBucket === 'UNCLEAR') {
@@ -259,7 +279,12 @@ export class AnalysisService {
         if (updates.suggestedQuestion !== undefined) item.suggestedQuestion = updates.suggestedQuestion;
         if (updates.quote !== undefined) {
           item.quote = updates.quote;
-          item.verified = QuoteVerifier.verify(doc.originalRequest, updates.quote).verified;
+          const v = QuoteVerifier.verify(doc.originalRequest, updates.quote);
+          item.verified = v.verified;
+          item.startOffset = v.startOffset;
+          item.endOffset = v.endOffset;
+          item.verificationStatus = v.verificationStatus;
+          item.needsReview = !v.verified;
         }
       } else {
         const item = missing[foundIndex];
@@ -297,30 +322,37 @@ export class AnalysisService {
       }
 
       if (targetStatus === 'CONFIRMED') {
-        const verified = QuoteVerifier.verify(doc.originalRequest, quote).verified;
+        const v = QuoteVerifier.verify(doc.originalRequest, quote);
         const moved: ConfirmedRequirement = {
           id: requirementId,
           title,
           description: descOrReason || title,
           category: updates.category ?? 'other',
           quote: quote || 'Confirmed by user',
+          startOffset: v.startOffset,
+          endOffset: v.endOffset,
+          verificationStatus: v.verificationStatus,
           status: 'CONFIRMED',
-          verified,
-          needsReview: !verified,
+          verified: v.verified,
+          needsReview: !v.verified,
           templateKey,
         };
         confirmed.push(moved);
       } else if (targetStatus === 'UNCLEAR') {
-        const verified = QuoteVerifier.verify(doc.originalRequest, quote).verified;
+        const v = QuoteVerifier.verify(doc.originalRequest, quote);
         const moved: UnclearRequirement = {
           id: requirementId,
           title,
           quote: quote || 'Needs clarification',
+          startOffset: v.startOffset,
+          endOffset: v.endOffset,
+          verificationStatus: v.verificationStatus,
           reason: descOrReason || 'Marked as unclear by user.',
           reasonCode: 'MANUAL_REVIEW',
           suggestedQuestion: suggestedQuestion || `Could you clarify "${title}"?`,
           status: 'UNCLEAR',
-          verified,
+          verified: v.verified,
+          needsReview: !v.verified,
           templateKey,
         };
         unclear.push(moved);
@@ -386,6 +418,26 @@ export class AnalysisService {
     return doc;
   }
 
+  static async createChecklistItem(
+    id: string,
+    payload: { title: string; description: string; status: 'CONFIRMED' | 'PENDING' }
+  ): Promise<AnalysisDoc> {
+    const doc = await this.getAnalysisById(id);
+    const now = new Date().toISOString();
+    doc.checklist.push({
+      id: makeId('chk'),
+      title: payload.title,
+      description: payload.description,
+      status: payload.status,
+      completed: false,
+      createdAt: now,
+      updatedAt: now,
+    });
+    doc.markModified('checklist');
+    await doc.save();
+    return doc;
+  }
+
   static async updateChecklistItem(
     id: string,
     itemId: string,
@@ -401,6 +453,7 @@ export class AnalysisService {
     if (updates.description !== undefined) item.description = updates.description;
     if (updates.status !== undefined) item.status = updates.status;
     if (updates.completed !== undefined) item.completed = updates.completed;
+    item.updatedAt = new Date().toISOString();
 
     doc.markModified('checklist');
     await doc.save();
@@ -420,10 +473,27 @@ export class AnalysisService {
     return doc;
   }
 
+  static async createQuestion(
+    id: string,
+    payload: { text: string; priority: ClientQuestion['priority']; reason: string }
+  ): Promise<AnalysisDoc> {
+    const doc = await this.getAnalysisById(id);
+    doc.questions.push({
+      id: makeId('q'),
+      text: payload.text,
+      priority: payload.priority,
+      reason: payload.reason,
+      answered: false,
+    });
+    doc.markModified('questions');
+    await doc.save();
+    return doc;
+  }
+
   static async updateQuestion(
     id: string,
     questionId: string,
-    updates: Partial<Pick<ClientQuestion, 'text' | 'priority' | 'reason'>>
+    updates: Partial<Pick<ClientQuestion, 'text' | 'priority' | 'reason' | 'answered' | 'answer'>>
   ): Promise<AnalysisDoc> {
     const doc = await this.getAnalysisById(id);
     const q = doc.questions.find((item) => item.id === questionId);
@@ -434,6 +504,13 @@ export class AnalysisService {
     if (updates.text !== undefined) q.text = updates.text;
     if (updates.priority !== undefined) q.priority = updates.priority;
     if (updates.reason !== undefined) q.reason = updates.reason;
+    if (updates.answered !== undefined) q.answered = updates.answered;
+    if (updates.answer !== undefined) {
+      q.answer = updates.answer;
+      if (updates.answered === undefined) {
+        q.answered = updates.answer.trim().length > 0;
+      }
+    }
 
     doc.markModified('questions');
     await doc.save();
