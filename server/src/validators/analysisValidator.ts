@@ -38,6 +38,7 @@ export const updateAnalysisSchema = z.object({
           heading: z.string().min(1).max(200),
           content: z.string().max(4000),
           hasPending: z.boolean().optional(),
+          edited: z.boolean().optional(),
         })
       ),
       userEdited: z.boolean().optional(),

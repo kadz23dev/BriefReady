@@ -102,6 +102,7 @@ const BriefSectionSchema = new Schema(
     heading: { type: String, required: true },
     content: { type: String, required: true },
     hasPending: { type: Boolean, default: false },
+    edited: { type: Boolean, default: false },
   },
   { _id: false }
 );

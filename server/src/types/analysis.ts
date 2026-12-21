@@ -104,6 +104,7 @@ export interface BriefSection {
   heading: string;
   content: string;
   hasPending?: boolean;
+  edited?: boolean;
 }
 
 export interface ProjectBrief {

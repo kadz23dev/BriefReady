@@ -72,8 +72,8 @@ export function buildStructuredBrief(
     const numberLabel = getSectionNumber(idx, sec.heading);
     const cleanHeading = stripNumberPrefix(sec.heading);
 
-    // If user manually edited the brief, respect their exact text in all sections
-    if (analysis.brief.userEdited) {
+    // If this specific section was manually edited, respect the user's exact text
+    if (sec.edited) {
       return {
         id: sec.id,
         key: sec.key,
@@ -116,16 +116,17 @@ export function buildStructuredBrief(
       }
     }
 
-    if (sec.key === 'constraints') {
+    if (sec.key === 'constraints' || sec.key === 'timeline') {
       const timelineConf = confirmed.filter((r) => r.category === 'timeline');
       const budgetConf = confirmed.filter((r) => r.category === 'budget');
       const relDeadline = unclear.find((u) => u.reasonCode === 'RELATIVE_DEADLINE');
 
       const launchDetail =
         timelineConf.length > 0
-          ? timelineConf.map((t) => `${t.title} (“${t.quote}”)`).join('; ')
+          ? timelineConf.map((t) => `${t.title} (“${t.quote.replace(/\.+$/, '')}”)`).join('; ') +
+            '. Exact calendar launch date: To be confirmed'
           : relDeadline
-            ? `“${relDeadline.quote}”. Exact date: To be confirmed`
+            ? `Target launch window: “${relDeadline.quote.replace(/\.+$/, '')}”. Exact calendar launch date: To be confirmed`
             : 'To be confirmed';
 
       const budgetDetail =
@@ -150,7 +151,11 @@ export function buildStructuredBrief(
     }
 
     if (sec.key === 'responsibilities') {
-      const respConf = confirmed.filter((r) => r.category === 'responsibility');
+      const respConf = confirmed.filter(
+        (r) =>
+          (r.category === 'responsibility' || r.category === 'content') &&
+          r.templateKey !== 'product_catalog'
+      );
       const photoUnclear = unclear.find((u) => u.title.toLowerCase().includes('photo'));
       const rows: string[][] = [];
 
@@ -164,7 +169,9 @@ export function buildStructuredBrief(
       }
 
       const missingResp = missing.filter((m) =>
-        ['content_ownership', 'approver'].includes(m.templateKey ?? '')
+        ['contentResponsibility', 'approvalProcess', 'content_ownership', 'approver'].includes(
+          m.templateKey ?? ''
+        )
       );
       for (const m of missingResp) {
         rows.push([m.title, 'To be confirmed', 'To be confirmed']);
@@ -188,7 +195,17 @@ export function buildStructuredBrief(
           .filter((u) => u.reasonCode === 'VAGUE_QUALITY')
           .map((u) => `${u.title} (“${u.quote}”)`),
         ...missing
-          .filter((m) => !['budget', 'deadline', 'content_ownership', 'approver'].includes(m.templateKey ?? ''))
+          .filter(
+            (m) =>
+              ![
+                'budget',
+                'deadline',
+                'contentResponsibility',
+                'approvalProcess',
+                'content_ownership',
+                'approver',
+              ].includes(m.templateKey ?? '')
+          )
           .map((m) => m.title),
       ];
       if (bullets.length > 0) {

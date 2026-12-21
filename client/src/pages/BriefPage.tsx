@@ -81,7 +81,9 @@ export const BriefPage: React.FC = () => {
   };
 
   const handleSaveSectionEdit = async (id: string, heading: string, content: string) => {
-    const nextSections = sections.map((s) => (s.id === id ? { ...s, heading, content } : s));
+    const nextSections = sections.map((s) =>
+      s.id === id ? { ...s, heading, content, edited: true } : s
+    );
     setSections(nextSections);
     setEditingSectionId(null);
     await saveBrief({
