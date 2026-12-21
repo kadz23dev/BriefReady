@@ -1,6 +1,14 @@
-export type ProjectType = 'website' | 'general';
+export type ProjectType =
+  | 'website'
+  | 'mobile'
+  | 'ecommerce'
+  | 'uiux'
+  | 'software'
+  | 'general';
 
 export type RequirementStatus = 'CONFIRMED' | 'UNCLEAR' | 'MISSING';
+
+export type VerificationStatus = 'VERIFIED' | 'INVALID' | 'UNVERIFIED';
 
 export type RequirementCategory =
   | 'deliverable'
@@ -18,6 +26,9 @@ export interface ConfirmedRequirement {
   description: string;
   category: RequirementCategory;
   quote: string;
+  startOffset?: number;
+  endOffset?: number;
+  verificationStatus?: VerificationStatus;
   status: 'CONFIRMED';
   verified: boolean;
   needsReview?: boolean;
@@ -28,11 +39,15 @@ export interface UnclearRequirement {
   id: string;
   title: string;
   quote: string;
+  startOffset?: number;
+  endOffset?: number;
+  verificationStatus?: VerificationStatus;
   reason: string;
   reasonCode: string;
   suggestedQuestion: string;
   status: 'UNCLEAR';
   verified: boolean;
+  needsReview?: boolean;
   templateKey?: string;
 }
 
@@ -46,10 +61,31 @@ export interface MissingRequirement {
   templateKey?: string;
 }
 
+export interface ContradictionItem {
+  id: string;
+  title: string;
+  description: string;
+  statementA: string;
+  quoteA: string;
+  startOffsetA?: number;
+  endOffsetA?: number;
+  verificationStatusA?: VerificationStatus;
+  statementB: string;
+  quoteB: string;
+  startOffsetB?: number;
+  endOffsetB?: number;
+  verificationStatusB?: VerificationStatus;
+  status: 'CONFLICT';
+  resolved?: boolean;
+  resolutionNote?: string;
+  suggestedQuestion: string;
+}
+
 export interface RequirementCollection {
   confirmed: ConfirmedRequirement[];
   unclear: UnclearRequirement[];
   missing: MissingRequirement[];
+  contradictions?: ContradictionItem[];
 }
 
 export interface BriefSection {
@@ -77,6 +113,8 @@ export interface ChecklistItem {
   status: 'CONFIRMED' | 'PENDING';
   sourceRequirementId?: string;
   completed: boolean;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export type QuestionPriority = 'CRITICAL' | 'IMPORTANT' | 'OPTIONAL';
@@ -87,6 +125,8 @@ export interface ClientQuestion {
   priority: QuestionPriority;
   relatedRequirementId?: string;
   reason: string;
+  answered?: boolean;
+  answer?: string;
 }
 
 export interface Analysis {

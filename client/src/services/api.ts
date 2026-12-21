@@ -11,7 +11,7 @@ import type {
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
-  timeout: 15000,
+  timeout: 45000,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -113,6 +113,14 @@ export const analysisApi = {
     return data;
   },
 
+  async createChecklistItem(
+    id: string,
+    payload: { title: string; description: string; status: 'CONFIRMED' | 'PENDING' }
+  ): Promise<Analysis> {
+    const { data } = await api.post<Analysis>(`/analyses/${id}/checklist`, payload);
+    return data;
+  },
+
   async updateChecklistItem(
     id: string,
     itemId: string,
@@ -130,10 +138,18 @@ export const analysisApi = {
     return data;
   },
 
+  async createQuestion(
+    id: string,
+    payload: { text: string; priority: ClientQuestion['priority']; reason: string }
+  ): Promise<Analysis> {
+    const { data } = await api.post<Analysis>(`/analyses/${id}/questions`, payload);
+    return data;
+  },
+
   async updateQuestion(
     id: string,
     questionId: string,
-    updates: Partial<Pick<ClientQuestion, 'text' | 'priority' | 'reason'>>
+    updates: Partial<Pick<ClientQuestion, 'text' | 'priority' | 'reason' | 'answered' | 'answer'>>
   ): Promise<Analysis> {
     const { data } = await api.patch<Analysis>(
       `/analyses/${id}/questions/${questionId}`,

@@ -94,7 +94,7 @@ interface AnalysisState {
   deleteChecklistItem: (itemId: string) => Promise<void>;
   updateQuestion: (
     questionId: string,
-    updates: Partial<Pick<ClientQuestion, 'text' | 'priority' | 'reason'>>
+    updates: Partial<Pick<ClientQuestion, 'text' | 'priority' | 'reason' | 'answered' | 'answer'>>
   ) => Promise<void>;
   deleteQuestion: (questionId: string) => Promise<void>;
 }
@@ -258,8 +258,10 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => ({
     if (!analysis) return;
     set({ isSaving: true, error: null });
     try {
-      const updated = await analysisApi.update(analysis.id, {
-        addChecklistItem: { title, description, status },
+      const updated = await analysisApi.createChecklistItem(analysis.id, {
+        title,
+        description,
+        status,
       });
       set({ analysis: updated, isSaving: false, toast: { message: 'Deliverable added.', tone: 'success' } });
     } catch (err) {

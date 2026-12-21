@@ -282,6 +282,46 @@ export const ResultsPage: React.FC = () => {
         </p>
       </section>
 
+      {(analysis.requirements.contradictions?.length ?? 0) > 0 && (
+        <section className="br-card" style={{ overflow: 'hidden' }}>
+          <div
+            style={{
+              padding: 16,
+              fontSize: 15,
+              fontWeight: 700,
+              color: '#111',
+              background: '#FF8B7B',
+              borderBottom: '2px solid #111',
+            }}
+          >
+            ! Conflicts for review ({analysis.requirements.contradictions?.length ?? 0})
+          </div>
+          {(analysis.requirements.contradictions ?? []).map((conflict) => (
+            <div
+              key={conflict.id}
+              style={{
+                padding: 16,
+                borderTop: '2px solid #111',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 6,
+              }}
+            >
+              <strong>{conflict.title}</strong>
+              <span style={{ fontSize: 14 }}>{conflict.description}</span>
+              <div style={{ fontSize: 13, color: '#222' }}>
+                <div>
+                  Statement A ({conflict.verificationStatusA ?? 'UNVERIFIED'}): “{conflict.quoteA}”
+                </div>
+                <div>
+                  Statement B ({conflict.verificationStatusB ?? 'UNVERIFIED'}): “{conflict.quoteB}”
+                </div>
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
+
       <div className="results-grid">
         {/* UNCLEAR */}
         <section className="br-card" style={{ overflow: 'hidden' }}>

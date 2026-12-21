@@ -154,6 +154,10 @@ export const AnalyzePage: React.FC = () => {
                 style={{ width: 'auto', minHeight: 44, fontWeight: 600 }}
               >
                 <option value="website">Website</option>
+                <option value="ecommerce">E-commerce</option>
+                <option value="mobile">Mobile App</option>
+                <option value="uiux">UI/UX Design</option>
+                <option value="software">Software Development</option>
                 <option value="general">General Project</option>
               </select>
             </label>
