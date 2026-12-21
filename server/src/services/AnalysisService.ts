@@ -68,7 +68,7 @@ export class AnalysisService {
     doc.requirements = requirements;
     doc.brief = BriefCompiler.compile(requirements, nextType, doc.brief);
     doc.checklist = ChecklistService.generate(requirements);
-    doc.questions = QuestionGenerator.generate(requirements);
+    doc.questions = QuestionGenerator.generate(requirements, undefined, doc.questions);
     await doc.save();
     return doc;
   }
@@ -182,7 +182,7 @@ export class AnalysisService {
       }
 
       doc.brief = BriefCompiler.compile(doc.requirements, doc.projectType, doc.brief);
-      doc.questions = QuestionGenerator.generate(doc.requirements);
+      doc.questions = QuestionGenerator.generate(doc.requirements, undefined, doc.questions);
     }
 
     if (payload.addChecklistItem) {
@@ -206,6 +206,7 @@ export class AnalysisService {
         priority: payload.addQuestion.priority,
         reason: payload.addQuestion.reason,
         answered: false,
+        userCreated: true,
       });
     }
 
@@ -484,6 +485,7 @@ export class AnalysisService {
       priority: payload.priority,
       reason: payload.reason,
       answered: false,
+      userCreated: true,
     });
     doc.markModified('questions');
     await doc.save();
@@ -501,7 +503,10 @@ export class AnalysisService {
       throw new AppError('Question not found.', 404, 'QUESTION_NOT_FOUND');
     }
 
-    if (updates.text !== undefined) q.text = updates.text;
+    if (updates.text !== undefined) {
+      q.text = updates.text;
+      q.userEdited = true;
+    }
     if (updates.priority !== undefined) q.priority = updates.priority;
     if (updates.reason !== undefined) q.reason = updates.reason;
     if (updates.answered !== undefined) q.answered = updates.answered;
