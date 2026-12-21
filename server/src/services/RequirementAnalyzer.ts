@@ -1,11 +1,14 @@
 import crypto from 'node:crypto';
 import {
   ConfirmedRequirement,
+  ContradictionItem,
   MissingRequirement,
   ProjectType,
   RequirementCollection,
   UnclearRequirement,
 } from '../types/analysis.js';
+import { GeminiService } from './geminiService.js';
+import { MissingDetector } from './MissingDetector.js';
 import { QuoteVerifier } from './QuoteVerifier.js';
 
 const NOT_MENTIONED = 'Not mentioned in the original request.';
@@ -237,10 +240,206 @@ function capitalizeFirst(s: string): string {
  * Normalizes source text once per analysis and verifies every extracted quote.
  */
 export class RequirementAnalyzer {
+  /**
+   * Detects deterministic contradictions (e.g. conflicting page counts or deadlines)
+   * without silently picking one over the other.
+   */
+  static detectContradictions(
+    originalRequest: string,
+    preNormalizedOriginal?: string
+  ): ContradictionItem[] {
+    const preNorm = preNormalizedOriginal ?? QuoteVerifier.normalize(originalRequest);
+    const contradictions: ContradictionItem[] = [];
+
+    // 1. Conflicting page counts (e.g. "five-page" / "5-page" vs "3 pages")
+    const wordToNum: Record<string, number> = {
+      one: 1, two: 2, three: 3, four: 4, five: 5,
+      six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+    };
+    const pageMatches: Array<{ count: number; quote: string }> = [];
+    const pageRe = /\b(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)\s*-?\s*pages?\b/gi;
+    let pm: RegExpExecArray | null;
+    while ((pm = pageRe.exec(originalRequest)) !== null) {
+      const rawNum = pm[1].toLowerCase();
+      const count = wordToNum[rawNum] ?? Number.parseInt(rawNum, 10);
+      if (!Number.isNaN(count)) {
+        pageMatches.push({ count, quote: pm[0] });
+      }
+    }
+    if (pageMatches.length >= 2) {
+      const first = pageMatches[0];
+      const conflicting = pageMatches.find((m) => m.count !== first.count);
+      if (conflicting) {
+        const vA = QuoteVerifier.verify(originalRequest, first.quote, preNorm);
+        const vB = QuoteVerifier.verify(originalRequest, conflicting.quote, preNorm);
+        contradictions.push({
+          id: makeId('conf_'),
+          title: 'Conflicting page count',
+          description: `Request specifies both "${first.quote}" (${first.count}) and "${conflicting.quote}" (${conflicting.count}).`,
+          statementA: `${first.count} pages`,
+          quoteA: first.quote,
+          startOffsetA: vA.startOffset,
+          endOffsetA: vA.endOffset,
+          verificationStatusA: vA.verificationStatus,
+          statementB: `${conflicting.count} pages`,
+          quoteB: conflicting.quote,
+          startOffsetB: vB.startOffset,
+          endOffsetB: vB.endOffset,
+          verificationStatusB: vB.verificationStatus,
+          status: 'CONFLICT',
+          resolved: false,
+          suggestedQuestion: `You mentioned both "${first.quote}" and "${conflicting.quote}" — how many pages are actually needed?`,
+        });
+      }
+    }
+
+    // 2. Conflicting urgency (e.g. "ASAP" / "urgent" vs "no rush" / "whenever")
+    const rushMatch = originalRequest.match(/\b(asap|as\s+soon\s+as\s+possible|urgent(?:ly)?|rush)\b/i);
+    const noRushMatch = originalRequest.match(/\b(no\s+rush|whenever\s+you\s+can|no\s+hurry)\b/i);
+    if (rushMatch && noRushMatch) {
+      const vA = QuoteVerifier.verify(originalRequest, rushMatch[0], preNorm);
+      const vB = QuoteVerifier.verify(originalRequest, noRushMatch[0], preNorm);
+      contradictions.push({
+        id: makeId('conf_'),
+        title: 'Conflicting timeline urgency',
+        description: `Request mentions both "${rushMatch[0]}" and "${noRushMatch[0]}".`,
+        statementA: rushMatch[0],
+        quoteA: rushMatch[0],
+        startOffsetA: vA.startOffset,
+        endOffsetA: vA.endOffset,
+        verificationStatusA: vA.verificationStatus,
+        statementB: noRushMatch[0],
+        quoteB: noRushMatch[0],
+        startOffsetB: vB.startOffset,
+        endOffsetB: vB.endOffset,
+        verificationStatusB: vB.verificationStatus,
+        status: 'CONFLICT',
+        resolved: false,
+        suggestedQuestion: `Could you clarify your target timeline, as the message mentions both "${rushMatch[0]}" and "${noRushMatch[0]}"?`,
+      });
+    }
+
+    return contradictions;
+  }
+
+  /**
+   * Full AI-powered pipeline:
+   * Original Request -> Gemini Flash Extraction -> Zod Validation ->
+   * Quote Verification -> Missing Detection -> Contradiction Detection -> Final Ledger.
+   */
+  static async analyzeWithAI(
+    rawRequest: string,
+    projectType: ProjectType
+  ): Promise<RequirementCollection> {
+    const originalRequest = rawRequest.trim();
+    if (!originalRequest) {
+      return { confirmed: [], unclear: [], missing: [], contradictions: [] };
+    }
+
+    const aiResult = await GeminiService.extractRequirements(originalRequest, projectType);
+    const preNorm = QuoteVerifier.normalize(originalRequest);
+
+    const confirmed: ConfirmedRequirement[] = [];
+    const seenConfirmed = new Set<string>();
+    for (const item of aiResult.confirmed) {
+      const key = `${item.title.toLowerCase()}:${QuoteVerifier.normalize(item.quote)}`;
+      if (seenConfirmed.has(key)) continue;
+      seenConfirmed.add(key);
+
+      const check = QuoteVerifier.verify(originalRequest, item.quote, preNorm);
+      confirmed.push({
+        id: makeId('conf'),
+        title: item.title,
+        description: item.description,
+        category: item.category,
+        quote: item.quote,
+        startOffset: check.startOffset,
+        endOffset: check.endOffset,
+        verificationStatus: check.verificationStatus,
+        status: 'CONFIRMED',
+        verified: check.verified,
+        needsReview: !check.verified,
+        templateKey: item.templateKey,
+      });
+    }
+
+    const unclear: UnclearRequirement[] = [];
+    const seenUnclear = new Set<string>();
+    for (const item of aiResult.unclear) {
+      const key = `${item.title.toLowerCase()}:${QuoteVerifier.normalize(item.quote)}`;
+      if (seenUnclear.has(key)) continue;
+      seenUnclear.add(key);
+
+      const check = QuoteVerifier.verify(originalRequest, item.quote, preNorm);
+      unclear.push({
+        id: makeId('uncl'),
+        title: item.title,
+        quote: item.quote,
+        startOffset: check.startOffset,
+        endOffset: check.endOffset,
+        verificationStatus: check.verificationStatus,
+        reason: item.reason,
+        reasonCode: item.reasonCode,
+        suggestedQuestion: item.suggestedQuestion,
+        status: 'UNCLEAR',
+        verified: check.verified,
+        needsReview: !check.verified,
+        templateKey: item.templateKey,
+      });
+    }
+
+    const missing = MissingDetector.detect(
+      originalRequest,
+      projectType,
+      confirmed,
+      unclear,
+      aiResult.missing
+    );
+
+    const contradictions: ContradictionItem[] = [];
+    const seenConflicts = new Set<string>();
+    for (const c of aiResult.contradictions) {
+      const key = c.title.trim().toLowerCase();
+      if (seenConflicts.has(key)) continue;
+      seenConflicts.add(key);
+
+      const vA = QuoteVerifier.verify(originalRequest, c.quoteA, preNorm);
+      const vB = QuoteVerifier.verify(originalRequest, c.quoteB, preNorm);
+      contradictions.push({
+        id: makeId('conf_'),
+        title: c.title,
+        description: c.description,
+        statementA: c.statementA,
+        quoteA: c.quoteA,
+        startOffsetA: vA.startOffset,
+        endOffsetA: vA.endOffset,
+        verificationStatusA: vA.verificationStatus,
+        statementB: c.statementB,
+        quoteB: c.quoteB,
+        startOffsetB: vB.startOffset,
+        endOffsetB: vB.endOffset,
+        verificationStatusB: vB.verificationStatus,
+        status: 'CONFLICT',
+        resolved: false,
+        suggestedQuestion: c.suggestedQuestion,
+      });
+    }
+
+    for (const detConflict of this.detectContradictions(originalRequest, preNorm)) {
+      const key = detConflict.title.trim().toLowerCase();
+      if (!seenConflicts.has(key)) {
+        seenConflicts.add(key);
+        contradictions.push(detConflict);
+      }
+    }
+
+    return { confirmed, unclear, missing, contradictions };
+  }
+
   static analyze(rawRequest: string, projectType: ProjectType): RequirementCollection {
     const originalRequest = rawRequest.trim();
     if (!originalRequest) {
-      return { confirmed: [], unclear: [], missing: [] };
+      return { confirmed: [], unclear: [], missing: [], contradictions: [] };
     }
 
     // Normalize once per analysis for O(1) repeated quote verifications
@@ -274,6 +473,9 @@ export class RequirementAnalyzer {
         description,
         category,
         quote: cleanQuote,
+        startOffset: check.startOffset,
+        endOffset: check.endOffset,
+        verificationStatus: check.verificationStatus,
         status: 'CONFIRMED',
         verified: true,
         templateKey,
@@ -302,6 +504,9 @@ export class RequirementAnalyzer {
         id: makeId('uncl'),
         title,
         quote: cleanQuote,
+        startOffset: check.startOffset,
+        endOffset: check.endOffset,
+        verificationStatus: check.verificationStatus,
         reason,
         reasonCode,
         suggestedQuestion,
@@ -571,23 +776,10 @@ export class RequirementAnalyzer {
       );
     }
 
-    // 13. Missing requirements from predefined template
-    const templates = projectType === 'website' ? WEBSITE_MISSING_TEMPLATES : GENERAL_MISSING_TEMPLATES;
-    const missing: MissingRequirement[] = [];
-    for (const tpl of templates) {
-      if (!coveredKeys.has(tpl.key)) {
-        missing.push({
-          id: makeId('miss'),
-          title: tpl.title,
-          quote: NOT_MENTIONED,
-          whyItMatters: tpl.whyItMatters,
-          suggestedQuestion: tpl.suggestedQuestion,
-          status: 'MISSING',
-          templateKey: tpl.key,
-        });
-      }
-    }
+    // 13. Missing requirements via configurable MissingDetector
+    const missing = MissingDetector.detect(originalRequest, projectType, confirmed, unclear);
+    const contradictions = this.detectContradictions(originalRequest, normalizedOriginal);
 
-    return { confirmed, unclear, missing };
+    return { confirmed, unclear, missing, contradictions };
   }
 }

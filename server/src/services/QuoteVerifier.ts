@@ -1,3 +1,5 @@
+import { VerificationStatus } from '../types/analysis.js';
+
 const WHITESPACE_RE = /\s+/g;
 const SMART_QUOTES_RE = /[\u2018\u2019\u201C\u201D]/g;
 const PUNCTUATION_RE = /[^\w\s]/g;
@@ -5,13 +7,36 @@ const PUNCTUATION_RE = /[^\w\s]/g;
 export interface QuoteVerificationResult {
   verified: boolean;
   exactMatch: boolean;
+  verificationStatus: VerificationStatus;
   startIndex: number;
   endIndex: number;
+  startOffset: number;
+  endOffset: number;
 }
 
+const UNVERIFIED_RESULT: QuoteVerificationResult = {
+  verified: false,
+  exactMatch: false,
+  verificationStatus: 'UNVERIFIED',
+  startIndex: -1,
+  endIndex: -1,
+  startOffset: -1,
+  endOffset: -1,
+};
+
+const INVALID_RESULT: QuoteVerificationResult = {
+  verified: false,
+  exactMatch: false,
+  verificationStatus: 'INVALID',
+  startIndex: -1,
+  endIndex: -1,
+  startOffset: -1,
+  endOffset: -1,
+};
+
 /**
- * QuoteVerifier verifies that every Confirmed or Unclear requirement quote
- * actually exists in the original client request.
+ * QuoteVerifier verifies that every Confirmed, Unclear, or Conflict quote
+ * actually exists in the original client request in O(n + m) time.
  */
 export class QuoteVerifier {
   /**
@@ -46,22 +71,26 @@ export class QuoteVerifier {
     preNormalizedOriginal?: string
   ): QuoteVerificationResult {
     if (!originalRequest || !quote) {
-      return { verified: false, exactMatch: false, startIndex: -1, endIndex: -1 };
+      return UNVERIFIED_RESULT;
     }
 
     const trimmedQuote = quote.trim();
     if (!trimmedQuote || trimmedQuote === 'Not mentioned in the original request.') {
-      return { verified: false, exactMatch: false, startIndex: -1, endIndex: -1 };
+      return UNVERIFIED_RESULT;
     }
 
     // 1. Exact substring check
     const exactIdx = originalRequest.indexOf(trimmedQuote);
     if (exactIdx !== -1) {
+      const end = exactIdx + trimmedQuote.length;
       return {
         verified: true,
         exactMatch: true,
+        verificationStatus: 'VERIFIED',
         startIndex: exactIdx,
-        endIndex: exactIdx + trimmedQuote.length,
+        endIndex: end,
+        startOffset: exactIdx,
+        endOffset: end,
       };
     }
 
@@ -70,11 +99,15 @@ export class QuoteVerifier {
     const lowerQuote = trimmedQuote.toLowerCase();
     const ciIdx = lowerOriginal.indexOf(lowerQuote);
     if (ciIdx !== -1) {
+      const end = ciIdx + trimmedQuote.length;
       return {
         verified: true,
         exactMatch: false,
+        verificationStatus: 'VERIFIED',
         startIndex: ciIdx,
-        endIndex: ciIdx + trimmedQuote.length,
+        endIndex: end,
+        startOffset: ciIdx,
+        endOffset: end,
       };
     }
 
@@ -82,23 +115,29 @@ export class QuoteVerifier {
     const normOriginal = preNormalizedOriginal ?? QuoteVerifier.normalize(originalRequest);
     const normQuote = QuoteVerifier.normalize(trimmedQuote);
     if (!normQuote) {
-      return { verified: false, exactMatch: false, startIndex: -1, endIndex: -1 };
+      return INVALID_RESULT;
     }
 
     const normIdx = normOriginal.indexOf(normQuote);
     if (normIdx !== -1) {
-      // Locate approximate span in original text using first/last token
       const tokens = normQuote.split(' ');
       const firstToken = tokens[0];
       const approxStart = firstToken ? lowerOriginal.indexOf(firstToken) : -1;
+      const approxEnd =
+        approxStart !== -1
+          ? Math.min(originalRequest.length, approxStart + trimmedQuote.length)
+          : -1;
       return {
         verified: true,
         exactMatch: false,
+        verificationStatus: 'VERIFIED',
         startIndex: approxStart,
-        endIndex: approxStart !== -1 ? Math.min(originalRequest.length, approxStart + trimmedQuote.length) : -1,
+        endIndex: approxEnd,
+        startOffset: approxStart,
+        endOffset: approxEnd,
       };
     }
 
-    return { verified: false, exactMatch: false, startIndex: -1, endIndex: -1 };
+    return INVALID_RESULT;
   }
 }
