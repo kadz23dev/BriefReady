@@ -63,6 +63,12 @@ BriefReady enforces a strict **Evidence Rule** (*"No quote, no confirmed"*):
 
 Official brand asset: [`./client/public/assets/briefready-logo.png`](./client/public/assets/briefready-logo.png)
 
+### Full Product Demo Video
+
+https://github.com/kadz23dev/BriefReady/raw/main/docs/demo/briefready-demo.mp4
+
+> Local video file: [`./docs/demo/briefready-demo.mp4`](./docs/demo/briefready-demo.mp4) *(1440×860 HD, 54s walkthrough with dynamic zoom & live typing: Landing → Live Gemini Analysis → Conflicts & Quote Highlights → 9-Section Brief & Approved Toggle → Checklist → Client Questions & Brief Auto-Sync)*
+
 ### Landing Page (`/`)
 ![BriefReady Landing Page](./docs/screenshots/landing.png)
 
