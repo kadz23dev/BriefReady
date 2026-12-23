@@ -9,6 +9,7 @@ const envSchema = z.object({
   MONGODB_URI: z.string().min(1).default('mongodb://127.0.0.1:27017/briefready'),
   CLIENT_ORIGIN: z.string().default('http://localhost:5173,http://localhost:5174'),
   GEMINI_API_KEY: z.string().trim().optional(),
+  GEMINI_API_KEYS: z.string().trim().optional(),
   GEMINI_MODEL: z.string().trim().min(1).default('gemini-2.5-flash'),
   GEMINI_TIMEOUT_MS: z.coerce.number().int().positive().default(30000),
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60000),

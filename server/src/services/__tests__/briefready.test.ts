@@ -919,4 +919,15 @@ describe('BriefCompiler, ChecklistService, QuestionGenerator', () => {
     const pageMissing = missing.find((m) => m.templateKey === 'pageCount');
     expect(pageMissing?.suggestedQuestion).toContain('informational and policy pages');
   });
+
+  it('23. GeminiService.getConfiguredKeys deduplicates GEMINI_API_KEYS and GEMINI_API_KEY and skips placeholders', () => {
+    const keys = GeminiService.getConfiguredKeys(
+      'key-primary',
+      ' key-1 , your_gemini_api_key_here , key-2, key-primary '
+    );
+    expect(keys).toEqual(['key-1', 'key-2', 'key-primary']);
+
+    const empty = GeminiService.getConfiguredKeys('your_gemini_api_key_here', ' , ');
+    expect(empty).toEqual([]);
+  });
 });

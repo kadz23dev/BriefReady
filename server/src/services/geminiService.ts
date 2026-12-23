@@ -245,23 +245,69 @@ function mapGeminiError(err: unknown): AppError {
 }
 
 export class GeminiService {
+  private static roundRobinIndex = 0;
+  private static keyCooldownUntil = new Map<string, number>();
+
+  /**
+   * Returns deduplicated, valid Gemini API keys from GEMINI_API_KEYS and GEMINI_API_KEY.
+   */
+  static getConfiguredKeys(
+    singleKey = env.GEMINI_API_KEY,
+    multiKeys = env.GEMINI_API_KEYS
+  ): string[] {
+    const raw = [
+      ...(multiKeys ? multiKeys.split(',') : []),
+      ...(singleKey ? [singleKey] : []),
+    ];
+    const seen = new Set<string>();
+    const keys: string[] = [];
+    for (const entry of raw) {
+      const k = entry.trim();
+      if (!k || k === 'your_gemini_api_key_here' || seen.has(k)) continue;
+      seen.add(k);
+      keys.push(k);
+    }
+    return keys;
+  }
+
   static isConfigured(): boolean {
-    return Boolean(env.GEMINI_API_KEY && env.GEMINI_API_KEY !== 'your_gemini_api_key_here');
+    return this.getConfiguredKeys().length > 0;
+  }
+
+  private static selectOrderedKeys(keys: string[]): Array<{ key: string; slot: number }> {
+    const now = Date.now();
+    const total = keys.length;
+    const start = this.roundRobinIndex % total;
+    this.roundRobinIndex = (start + 1) % total;
+
+    const available: Array<{ key: string; slot: number }> = [];
+    const cooling: Array<{ key: string; slot: number }> = [];
+
+    for (let offset = 0; offset < total; offset++) {
+      const idx = (start + offset) % total;
+      const key = keys[idx];
+      const until = this.keyCooldownUntil.get(key) ?? 0;
+      const item = { key, slot: idx + 1 };
+      if (until <= now) available.push(item);
+      else cooling.push(item);
+    }
+
+    return available.length > 0 ? [...available, ...cooling] : cooling;
   }
 
   static async extractRequirements(
     originalRequest: string,
     projectType: ProjectType
   ): Promise<GeminiExtractionResult> {
-    if (!this.isConfigured()) {
+    const keys = this.isConfigured() ? this.getConfiguredKeys() : [];
+    if (keys.length === 0) {
       throw new AppError(
-        'Gemini API key is not configured on the server. Set GEMINI_API_KEY in .env to run AI analysis.',
+        'Gemini API key is not configured on the server. Set GEMINI_API_KEY or GEMINI_API_KEYS in .env to run AI analysis.',
         503,
         'AI_NOT_CONFIGURED'
       );
     }
 
-    const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
     const prompt = [
       `Selected project category: ${projectType}`,
       '',
@@ -272,10 +318,15 @@ export class GeminiService {
       'Extract confirmed, unclear, missing, and contradicting items as structured JSON.',
     ].join('\n');
 
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const maxAttempts = 3;
+    const orderedKeys = this.selectOrderedKeys(keys);
+    const maxAttempts = Math.max(3, orderedKeys.length);
+    let lastError: unknown;
 
-    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      const { key, slot } = orderedKeys[attempt % orderedKeys.length];
+      const ai = new GoogleGenAI({ apiKey: key });
+      let timer: ReturnType<typeof setTimeout> | undefined;
+
       try {
         const timeoutPromise = new Promise<never>((_, reject) => {
           timer = setTimeout(() => {
@@ -307,13 +358,28 @@ export class GeminiService {
         const parsedJson: unknown = JSON.parse(rawText);
         return geminiExtractionSchema.parse(parsedJson);
       } catch (err) {
-        if (err instanceof ApiError && err.status === 503 && attempt < maxAttempts) {
-          if (timer) clearTimeout(timer);
-          const delayMs = attempt * 1500;
-          console.warn(
-            `[GeminiService] ${env.GEMINI_MODEL} returned 503 (attempt ${attempt}/${maxAttempts}), retrying in ${delayMs}ms`
-          );
-          await new Promise((r) => setTimeout(r, delayMs));
+        lastError = err;
+        const isRotatableApiError =
+          err instanceof ApiError &&
+          (err.status === 429 || err.status === 503 || err.status === 401 || err.status === 403);
+
+        if (isRotatableApiError && attempt < maxAttempts - 1) {
+          const cooldownMs = err.status === 429 ? 60_000 : err.status === 503 ? 5_000 : 300_000;
+          this.keyCooldownUntil.set(key, Date.now() + cooldownMs);
+
+          if (orderedKeys.length > 1) {
+            console.warn(
+              `[GeminiService] key #${slot} returned ${err.status}, rotating to next key (attempt ${attempt + 1}/${maxAttempts})`
+            );
+          } else if (err.status === 503) {
+            const delayMs = (attempt + 1) * 1500;
+            console.warn(
+              `[GeminiService] ${env.GEMINI_MODEL} returned 503 (attempt ${attempt + 1}/${maxAttempts}), retrying in ${delayMs}ms`
+            );
+            await new Promise((r) => setTimeout(r, delayMs));
+          } else {
+            throw mapGeminiError(err);
+          }
           continue;
         }
         throw mapGeminiError(err);
@@ -322,6 +388,6 @@ export class GeminiService {
       }
     }
 
-    throw new AppError('AI analysis failed unexpectedly. Please try again.', 502, 'AI_ERROR');
+    throw mapGeminiError(lastError);
   }
 }
