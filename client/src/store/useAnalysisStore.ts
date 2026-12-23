@@ -18,6 +18,54 @@ export const MAX_REQUEST_CHARS = 6000;
 const STORAGE_DRAFT_KEY = 'briefready_draft_request';
 const STORAGE_TYPE_KEY = 'briefready_project_type';
 const STORAGE_LAST_ID_KEY = 'briefready_last_analysis_id';
+const STORAGE_RECENT_KEY = 'briefready_recent_analyses';
+const MAX_RECENT_ANALYSES = 10;
+
+export interface RecentAnalysisSummary {
+  id: string;
+  title: string;
+  clientName: string;
+  projectType: ProjectType;
+  updatedAt: string;
+}
+
+function readRecentAnalyses(): RecentAnalysisSummary[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_RECENT_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as RecentAnalysisSummary[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeRecentAnalyses(items: RecentAnalysisSummary[]): void {
+  try {
+    localStorage.setItem(STORAGE_RECENT_KEY, JSON.stringify(items));
+  } catch {
+    // Ignore storage errors in restricted environments
+  }
+}
+
+function upsertRecent(
+  current: RecentAnalysisSummary[],
+  doc: Analysis
+): RecentAnalysisSummary[] {
+  const entry: RecentAnalysisSummary = {
+    id: doc.id,
+    title: doc.brief?.title || 'Project Brief',
+    clientName: doc.brief?.clientName || 'To be confirmed',
+    projectType: doc.projectType,
+    updatedAt: doc.updatedAt,
+  };
+  const next = [entry, ...current.filter((item) => item.id !== doc.id)].slice(
+    0,
+    MAX_RECENT_ANALYSES
+  );
+  writeRecentAnalyses(next);
+  return next;
+}
 
 function readStorage(key: string, fallback: string): string {
   try {
@@ -44,6 +92,7 @@ interface AnalysisState {
   draftRequest: string;
   projectType: ProjectType;
   analysis: Analysis | null;
+  recentAnalyses: RecentAnalysisSummary[];
   isAnalyzing: boolean;
   isSaving: boolean;
   error: string | null;
@@ -103,6 +152,7 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => ({
   draftRequest: readStorage(STORAGE_DRAFT_KEY, ''),
   projectType: (readStorage(STORAGE_TYPE_KEY, 'website') as ProjectType) || 'website',
   analysis: null,
+  recentAnalyses: readRecentAnalyses(),
   isAnalyzing: false,
   isSaving: false,
   error: null,
@@ -159,7 +209,13 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => ({
     try {
       const result = await analysisApi.create(trimmed, projectType);
       writeStorage(STORAGE_LAST_ID_KEY, result.id);
-      set({ analysis: result, isAnalyzing: false, highlightedQuote: null });
+      const recentAnalyses = upsertRecent(get().recentAnalyses, result);
+      set({
+        analysis: result,
+        recentAnalyses,
+        isAnalyzing: false,
+        highlightedQuote: null,
+      });
       return result;
     } catch (err) {
       const msg = extractApiError(err);
@@ -175,14 +231,21 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => ({
     try {
       const result = await analysisApi.getById(targetId);
       writeStorage(STORAGE_LAST_ID_KEY, result.id);
+      const recentAnalyses = upsertRecent(get().recentAnalyses, result);
       set({
         analysis: result,
+        recentAnalyses,
         draftRequest: result.originalRequest,
         projectType: result.projectType,
         isSaving: false,
       });
       return result;
     } catch (err) {
+      if (id) {
+        const filtered = get().recentAnalyses.filter((item) => item.id !== id);
+        writeRecentAnalyses(filtered);
+        set({ recentAnalyses: filtered });
+      }
       set({ error: extractApiError(err), isSaving: false });
       return null;
     }
@@ -194,7 +257,13 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => ({
     set({ isSaving: true, error: null });
     try {
       const updated = await analysisApi.update(analysis.id, { brief });
-      set({ analysis: updated, isSaving: false, toast: { message: 'Brief saved.', tone: 'success' } });
+      const recentAnalyses = upsertRecent(get().recentAnalyses, updated);
+      set({
+        analysis: updated,
+        recentAnalyses,
+        isSaving: false,
+        toast: { message: 'Brief saved.', tone: 'success' },
+      });
     } catch (err) {
       const msg = extractApiError(err);
       set({ error: msg, isSaving: false, toast: { message: msg, tone: 'error' } });

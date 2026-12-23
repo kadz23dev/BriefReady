@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Link, NavLink } from 'react-router-dom';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useAnalysisStore } from '../store/useAnalysisStore';
 
 interface WorkspaceLayoutProps {
@@ -23,7 +23,25 @@ const MOBILE_TABS = [
 ];
 
 export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({ children }) => {
-  const { toast, clearToast } = useAnalysisStore();
+  const navigate = useNavigate();
+  const {
+    analysis,
+    recentAnalyses,
+    isSaving,
+    loadAnalysis,
+    toast,
+    clearToast,
+    showToast,
+  } = useAnalysisStore();
+
+  const handleSwitchProject = async (selectedId: string) => {
+    if (!selectedId || selectedId === analysis?.id) return;
+    const loaded = await loadAnalysis(selectedId);
+    if (loaded) {
+      showToast(`Loaded "${loaded.brief.title}"`, 'info');
+      navigate('/results');
+    }
+  };
 
   useEffect(() => {
     if (!toast) return;
@@ -52,6 +70,42 @@ export const WorkspaceLayout: React.FC<WorkspaceLayoutProps> = ({ children }) =>
             {item.label}
           </NavLink>
         ))}
+
+        {recentAnalyses.length > 0 && (
+          <div
+            style={{
+              marginTop: 16,
+              paddingTop: 14,
+              borderTop: '2px solid #111',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 6,
+            }}
+          >
+            <label
+              htmlFor="recent-projects-select"
+              style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase' }}
+            >
+              Recent projects ({recentAnalyses.length})
+            </label>
+            <select
+              id="recent-projects-select"
+              aria-label="Switch recent project"
+              className="br-select"
+              disabled={isSaving}
+              value={analysis?.id ?? ''}
+              onChange={(e) => void handleSwitchProject(e.target.value)}
+              style={{ fontSize: 13, minHeight: 38, padding: '6px 8px' }}
+            >
+              {!analysis && <option value="">Select a project…</option>}
+              {recentAnalyses.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.title}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </nav>
 
       <header className="workspace-mobile-header">
