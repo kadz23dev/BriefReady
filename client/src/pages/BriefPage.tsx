@@ -35,6 +35,17 @@ export const BriefPage: React.FC = () => {
     return buildStructuredBrief(analysis, title, clientName, sections);
   }, [analysis, title, clientName, sections]);
 
+  const hasUnsavedChanges = useMemo(() => {
+    if (!analysis) return false;
+    if (title !== analysis.brief.title) return true;
+    if (clientName !== analysis.brief.clientName) return true;
+    if (sections.length !== analysis.brief.sections.length) return true;
+    return sections.some((s, idx) => {
+      const orig = analysis.brief.sections[idx];
+      return !orig || s.heading !== orig.heading || s.content !== orig.content;
+    });
+  }, [analysis, title, clientName, sections]);
+
   if (!analysis || !structuredDoc) {
     return (
       <WorkspaceLayout>
@@ -54,6 +65,18 @@ export const BriefPage: React.FC = () => {
       </WorkspaceLayout>
     );
   }
+
+  const isApproved = analysis.brief.statusLabel === 'APPROVED';
+
+  const handleToggleStatus = async () => {
+    const nextStatus = isApproved ? 'DRAFT' : 'APPROVED';
+    await saveBrief({
+      title: title.trim() || 'Project Brief',
+      clientName: clientName.trim() || 'To be confirmed',
+      statusLabel: nextStatus,
+      sections,
+    });
+  };
 
   const handleSave = async () => {
     await saveBrief({
@@ -169,6 +192,17 @@ export const BriefPage: React.FC = () => {
             <button
               type="button"
               className="br-btn-secondary"
+              style={isApproved ? { background: '#00E676' } : undefined}
+              onClick={() => void handleToggleStatus()}
+              disabled={isSaving}
+              title="Toggle brief status between DRAFT and APPROVED"
+            >
+              {isApproved ? '✓ Approved' : 'Mark Approved'}
+            </button>
+
+            <button
+              type="button"
+              className="br-btn-secondary"
               onClick={() => setConfirmReset(true)}
               disabled={isSaving}
             >
@@ -184,10 +218,11 @@ export const BriefPage: React.FC = () => {
             <button
               type="button"
               className="br-btn-secondary"
+              style={hasUnsavedChanges ? { background: '#FFC53D' } : undefined}
               onClick={() => void handleSave()}
               disabled={isSaving}
             >
-              {isSaving ? 'Saving…' : 'Save'}
+              {isSaving ? 'Saving…' : hasUnsavedChanges ? 'Save • Unsaved' : 'Save'}
             </button>
 
             <button
