@@ -13,6 +13,7 @@ export const QuestionsPage: React.FC = () => {
   const [editText, setEditText] = useState('');
   const [editPriority, setEditPriority] = useState<QuestionPriority>('IMPORTANT');
   const [editReason, setEditReason] = useState('');
+  const [editAnswer, setEditAnswer] = useState('');
 
   const { critical, important, optional } = useMemo(() => {
     const c: ClientQuestion[] = [];
@@ -66,11 +67,74 @@ export const QuestionsPage: React.FC = () => {
     else showToast(res.error || 'Copy failed.', 'error');
   };
 
+  const buildClientOutreachMessage = (): { subject: string; body: string } | null => {
+    const ordered = [...critical, ...important, ...optional];
+    if (ordered.length === 0) return null;
+    const pending = ordered.filter((q) => !q.answered);
+    const targetQuestions = pending.length > 0 ? pending : ordered;
+
+    const client =
+      analysis.brief.clientName && analysis.brief.clientName !== 'To be confirmed'
+        ? analysis.brief.clientName
+        : '';
+    const greeting = client ? `Hi ${client} team,` : 'Hi,';
+    const projectTitle = analysis.brief.title || 'your project';
+
+    const lines = [
+      greeting,
+      '',
+      `Thanks for sharing the details for ${projectTitle}. Before we finalize the scope, timeline, and estimate, could you please clarify these quick points?`,
+      '',
+      ...targetQuestions.map((q, idx) => `${idx + 1}. ${q.text}`),
+      '',
+      'Once we have your answers, we can lock the brief and get started right away.',
+      '',
+      'Best regards,',
+    ];
+
+    return {
+      subject: `Quick scope questions — ${projectTitle}`,
+      body: lines.join('\n'),
+    };
+  };
+
+  const handleCopyOutreach = async () => {
+    const msg = buildClientOutreachMessage();
+    if (!msg) {
+      showToast('No questions to copy.', 'info');
+      return;
+    }
+    const res = await copyToClipboard(msg.body);
+    if (res.ok) showToast('Polite client message copied.', 'success');
+    else showToast(res.error || 'Copy failed.', 'error');
+  };
+
+  const handleSendEmail = () => {
+    const msg = buildClientOutreachMessage();
+    if (!msg) {
+      showToast('No questions to send.', 'info');
+      return;
+    }
+    const url = `mailto:?subject=${encodeURIComponent(msg.subject)}&body=${encodeURIComponent(msg.body)}`;
+    window.location.href = url;
+  };
+
+  const handleSendWhatsApp = () => {
+    const msg = buildClientOutreachMessage();
+    if (!msg) {
+      showToast('No questions to send.', 'info');
+      return;
+    }
+    const url = `https://wa.me/?text=${encodeURIComponent(msg.body)}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
   const openEdit = (q: ClientQuestion) => {
     setEditing(q);
     setEditText(q.text);
     setEditPriority(q.priority);
     setEditReason(q.reason);
+    setEditAnswer(q.answer ?? '');
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
@@ -80,6 +144,8 @@ export const QuestionsPage: React.FC = () => {
       text: editText.trim(),
       priority: editPriority,
       reason: editReason.trim(),
+      answer: editAnswer.trim(),
+      answered: editAnswer.trim().length > 0,
     });
     setEditing(null);
   };
@@ -113,6 +179,21 @@ export const QuestionsPage: React.FC = () => {
               <div>{q.text}</div>
               {q.reason && (
                 <div style={{ fontSize: 13, color: '#333', marginTop: 2 }}>{q.reason}</div>
+              )}
+              {q.answered && q.answer && (
+                <div
+                  style={{
+                    fontSize: 13,
+                    fontWeight: 600,
+                    background: '#00E676',
+                    border: '1px solid #111',
+                    display: 'inline-block',
+                    padding: '2px 8px',
+                    marginTop: 6,
+                  }}
+                >
+                  Answered: {q.answer}
+                </div>
               )}
             </div>
             <button
@@ -149,13 +230,36 @@ export const QuestionsPage: React.FC = () => {
         }}
       >
         <h1 style={{ margin: 0 }}>Questions for your client</h1>
-        <button
-          type="button"
-          className="br-btn-primary"
-          onClick={() => void handleCopyAll()}
-        >
-          Copy all
-        </button>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <button
+            type="button"
+            className="br-btn-secondary"
+            onClick={() => void handleCopyOutreach()}
+          >
+            Copy client message
+          </button>
+          <button
+            type="button"
+            className="br-btn-secondary"
+            onClick={handleSendEmail}
+          >
+            Email
+          </button>
+          <button
+            type="button"
+            className="br-btn-secondary"
+            onClick={handleSendWhatsApp}
+          >
+            WhatsApp
+          </button>
+          <button
+            type="button"
+            className="br-btn-primary"
+            onClick={() => void handleCopyAll()}
+          >
+            Copy all
+          </button>
+        </div>
       </div>
 
       {renderGroup('Critical', '#FF8B7B', critical)}
@@ -194,6 +298,16 @@ export const QuestionsPage: React.FC = () => {
                 className="br-input"
                 value={editReason}
                 onChange={(e) => setEditReason(e.target.value)}
+              />
+            </label>
+            <label>
+              <strong>Client&apos;s answer (auto-updates Brief)</strong>
+              <textarea
+                className="br-textarea"
+                rows={2}
+                placeholder="Paste or type the client's reply here..."
+                value={editAnswer}
+                onChange={(e) => setEditAnswer(e.target.value)}
               />
             </label>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>

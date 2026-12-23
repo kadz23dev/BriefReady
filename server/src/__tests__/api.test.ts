@@ -43,6 +43,7 @@ describe('BriefReady API Integration Tests', () => {
 
   it('returns honest 503/429/502 errors when Gemini is unconfigured or fails', async () => {
     vi.spyOn(GeminiService, 'isConfigured').mockReturnValue(false);
+    vi.spyOn(GeminiService, 'getConfiguredKeys').mockReturnValue([]);
     const unconfiguredRes = await request(app)
       .post('/api/analyses')
       .send({ originalRequest: 'Build a bakery website.', projectType: 'website' });
@@ -183,6 +184,8 @@ describe('BriefReady API Integration Tests', () => {
     const answeredQ = patchQRes.body.questions.find((q: { id: string }) => q.id === createdQ.id);
     expect(answeredQ.answered).toBe(true);
     expect(answeredQ.answer).toBe('Yes, on Namecheap');
+    const techSec = patchQRes.body.brief.sections.find((s: { key: string }) => s.key === 'technical');
+    expect(techSec.content).toContain('Yes, on Namecheap');
 
     // Clean up
     const delRes = await request(app).delete(`/api/analyses/${id}`);

@@ -14,7 +14,7 @@ import {
 } from '../types/analysis.js';
 import { BriefCompiler } from './BriefCompiler.js';
 import { ChecklistService } from './ChecklistService.js';
-import { QuestionGenerator } from './QuestionGenerator.js';
+import { inferDecisionKey, QuestionGenerator } from './QuestionGenerator.js';
 import { QuoteVerifier } from './QuoteVerifier.js';
 import { RequirementAnalyzer } from './RequirementAnalyzer.js';
 
@@ -515,11 +515,115 @@ export class AnalysisService {
       if (updates.answered === undefined) {
         q.answered = updates.answer.trim().length > 0;
       }
+      if (updates.answer.trim().length > 0) {
+        this.syncAnswerToBrief(doc, q, updates.answer.trim());
+      }
     }
 
     doc.markModified('questions');
+    doc.markModified('brief');
     await doc.save();
     return doc;
+  }
+
+  private static syncAnswerToBrief(
+    doc: AnalysisDoc,
+    q: ClientQuestion,
+    answer: string
+  ): void {
+    const cleanAnswer = answer.replace(/\.+$/, '');
+    const key = q.decisionKey ?? inferDecisionKey('', q.text, q.reason);
+
+    const findSection = (keys: string[]) =>
+      doc.brief.sections.find((s) => keys.includes(s.key));
+
+    if (key === 'budget') {
+      const sec = findSection(['timeline', 'constraints']);
+      if (sec) {
+        sec.content = sec.content.includes('Budget: To be confirmed')
+          ? sec.content.replace(/Budget:\s*To be confirmed\.?/i, `Budget: ${cleanAnswer}.`)
+          : `${sec.content} Budget: ${cleanAnswer}.`;
+        sec.hasPending = sec.content.includes('To be confirmed');
+      }
+    } else if (key === 'deadline') {
+      const sec = findSection(['timeline', 'constraints']);
+      if (sec) {
+        if (/Exact calendar launch date:\s*To be confirmed\.?/i.test(sec.content)) {
+          sec.content = sec.content.replace(
+            /Exact calendar launch date:\s*To be confirmed\.?/i,
+            `Confirmed launch date: ${cleanAnswer}.`
+          );
+        } else if (/Launch date(?: and project start date)?:\s*To be confirmed\.?/i.test(sec.content)) {
+          sec.content = sec.content.replace(
+            /Launch date(?: and project start date)?:\s*To be confirmed\.?/i,
+            `Confirmed launch date: ${cleanAnswer}.`
+          );
+        } else {
+          sec.content = `${sec.content} Confirmed launch date: ${cleanAnswer}.`;
+        }
+        sec.hasPending = sec.content.includes('To be confirmed');
+      }
+    } else if (key === 'paymentMethod') {
+      const sec = findSection(['technical']);
+      if (sec) {
+        sec.content = /Payment gateway provider:\s*To be confirmed\.?/i.test(sec.content)
+          ? sec.content.replace(
+              /Payment gateway provider:\s*To be confirmed\.?/i,
+              `Payment gateway provider: ${cleanAnswer}.`
+            )
+          : `${sec.content} Payment gateway: ${cleanAnswer}.`;
+        sec.hasPending = sec.content.includes('To be confirmed');
+      }
+    } else if (key === 'notificationChannel') {
+      const sec = findSection(['technical']);
+      if (sec) {
+        sec.content = /Notification delivery provider\/channel:\s*To be confirmed\.?/i.test(sec.content)
+          ? sec.content.replace(
+              /Notification delivery provider\/channel:\s*To be confirmed\.?/i,
+              `Notification delivery channel: ${cleanAnswer}.`
+            )
+          : `${sec.content} Notification delivery channel: ${cleanAnswer}.`;
+        sec.hasPending = sec.content.includes('To be confirmed');
+      }
+    } else if (key === 'domainHosting') {
+      const sec = findSection(['technical']);
+      if (sec) {
+        sec.content = /Hosting and domain setup:\s*To be confirmed\.?/i.test(sec.content)
+          ? sec.content.replace(
+              /Hosting and domain setup:\s*To be confirmed\.?/i,
+              `Hosting and domain: ${cleanAnswer}.`
+            )
+          : `${sec.content} Hosting and domain: ${cleanAnswer}.`;
+        sec.hasPending = sec.content.includes('To be confirmed');
+      }
+    } else if (key === 'definitionOfDone') {
+      const sec = findSection(['definition_of_done']);
+      if (sec) {
+        sec.content = `${cleanAnswer}.`;
+        sec.hasPending = false;
+      }
+    } else if (key === 'contentResponsibility' || key === 'approvalProcess' || key === 'imagesMedia') {
+      const sec = findSection(['responsibilities']);
+      if (sec) {
+        sec.content = `${sec.content} Client update: ${cleanAnswer}.`;
+        sec.edited = true;
+      }
+    } else if (key === 'pageCount') {
+      const sec = findSection(['deliverables']);
+      if (sec) {
+        sec.content = `${sec.content} Confirmed page scope: ${cleanAnswer}.`;
+      }
+    } else {
+      const sec = findSection(['functionality', 'pending']);
+      if (sec) {
+        sec.content = `${sec.content} Client confirmed: ${cleanAnswer}.`;
+      }
+    }
+
+    doc.brief.lastCompiledAt = new Date().toISOString();
+    if (doc.questions.length > 0 && doc.questions.every((item) => item.answered)) {
+      doc.brief.statusLabel = 'READY';
+    }
   }
 
   static async deleteQuestion(id: string, questionId: string): Promise<AnalysisDoc> {
