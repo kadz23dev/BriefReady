@@ -97,6 +97,7 @@ Official brand asset: [`./client/public/assets/briefready-logo.png`](./client/pu
 
 1. **Project Request Input** (`/analyze` & `/`)
    - Multiline request editor with live character counter (`0 / 6,000`), `Clear` button, `Ctrl+Enter` / `Cmd+Enter` submit shortcut, and `sessionStorage` draft preservation across navigation.
+   - Real-time voice-to-text dictation (`useVoiceDictation`) via a subtle microphone button in the request input.
    - Eight project categories: `Website`, `E-commerce`, `Mobile App`, `Software`, `UI/UX`, `General`, `SaaS`, and `Branding`.
    - Category-specific sample request insertion (does not auto-analyze, allowing editing before submission).
 
@@ -122,6 +123,7 @@ Official brand asset: [`./client/public/assets/briefready-logo.png`](./client/pu
    - Structured project brief generated from analyzed requirements and pending decisions.
    - Unresolved fields explicitly display `"To be confirmed"`.
    - Inline section editing, adding/removing sections, `Save` to MongoDB, `Reset` (with confirmation), and `Copy brief`.
+   - Brief version snapshots, section-level diffing, one-click version restore (`POST /api/analyses/:id/brief/restore`), and audit log.
    - Accepted client responses can be incorporated into the brief with `[Client-provided]` attribution and change history.
 
 6. **Deliverables Checklist** (`ChecklistService` + `/checklist`)
@@ -221,6 +223,7 @@ Official brand asset: [`./client/public/assets/briefready-logo.png`](./client/pu
 
 ```text
 Briefready/
+├── .editorconfig
 ├── .env.example
 ├── .gitignore
 ├── LICENSE
@@ -255,6 +258,8 @@ Briefready/
 │       │   ├── DocxExporter.ts
 │       │   ├── MarkdownExporter.ts
 │       │   └── PdfExporter.ts
+│       ├── hooks/
+│       │   └── useVoiceDictation.ts
 │       ├── pages/
 │       │   ├── AnalyzePage.tsx
 │       │   ├── BriefPage.tsx
@@ -281,6 +286,7 @@ Briefready/
 │   ├── ARCHITECTURE.md
 │   ├── BENCHMARK_REPORT.json
 │   ├── BENCHMARK_REPORT.md
+│   ├── CONTRIBUTING.md
 │   ├── PROJECT_AUDIT.md
 │   ├── TESTING_REPORT.md
 │   ├── demo/
@@ -303,8 +309,10 @@ Briefready/
         ├── server.ts
         ├── __tests__/
         │   ├── api.test.ts
+        │   ├── briefVersioning.test.ts
         │   ├── categorySamples.test.ts
         │   ├── collaboration.test.ts
+        │   ├── health.test.ts
         │   ├── outreach.test.ts
         │   └── reliability.test.ts
         ├── config/
@@ -436,6 +444,7 @@ Briefready/
 | `npm run build` | `npm --prefix server run build && npm --prefix client run build` | Compiles TypeScript server and Vite production bundle |
 | `npm test` | `npm --prefix server test` | Runs Vitest unit and integration tests |
 | `npm run typecheck` | `npm --prefix server run typecheck && npm --prefix client run typecheck` | Runs `tsc --noEmit` on server and client |
+| `npm run check` | `npm run typecheck && npm test` | Runs full TypeScript checks and Vitest suite |
 | `npm --prefix server run eval` | `tsx src/evaluation/runCliBenchmark.ts` | Runs the 48-case deterministic benchmark (`docs/BENCHMARK_REPORT.md` & `.json`) |
 | `npm --prefix server run eval:ai` | `tsx src/evaluation/runCliBenchmark.ts --ai` | Runs the optional Gemini-assisted benchmark (requires `GEMINI_API_KEY`) |
 
@@ -482,6 +491,8 @@ Base URL: `/api`
     ```
 
 - **`POST /api/analyses/:id/reanalyze`** — Re-run `RequirementAnalyzer`, `BriefCompiler` (preserving `userEdited` briefs), `ChecklistService`, and `QuestionGenerator`.
+
+- **`POST /api/analyses/:id/brief/restore`** — Restore an earlier saved brief version snapshot.
 
 - **`DELETE /api/analyses/:id`** — Delete an analysis (`204 No Content`).
 
@@ -571,7 +582,7 @@ BriefReady combines **optional Gemini-assisted extraction** (`GeminiService`) wi
 The following items are **planned** (not yet implemented):
 
 - Expand the benchmark dataset with broader anonymized real-world client requests and run automated AI vs. deterministic regression tracking in CI.
-- Add owner authentication (OAuth / magic link), multi-project history dashboards, and visual diffing between brief revisions.
+- Add owner authentication (OAuth / magic link) and multi-project history dashboards.
 - Expand client review capabilities with richer feedback workflows, improved response tracking, and more detailed change history.
 - End-to-end Playwright browser test suite in CI.
 
